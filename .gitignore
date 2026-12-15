@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+!frontend/.env.example
+!frontend/.env.development
+!backend/.env.example
+.gradle/
+build/
+*.log
+.DS_Store
+playwright-report/
+test-results/
+.idea/
+*.iml
+*.tsbuildinfo

@@ -1,0 +1,2 @@
+/** @type {import('tailwindcss').Config} */
+export default { content: ['./index.html','./src/**/*.{js,ts,jsx,tsx}'], darkMode: 'class', theme: { extend: { colors: { primary: { 50:'#eef0ff',100:'#e0e4ff',200:'#c7ceff',300:'#a5b1ff',400:'#7c8bff',500:'#6571ee',600:'#5655df',700:'#4844c8',800:'#3d39aa',900:'#34328a' } }, fontFamily: { sans: ['Inter','sans-serif'], display: ['Plus Jakarta Sans','Inter','sans-serif'] }, boxShadow: { card:'0 2px 6px rgba(20,28,60,.025), 0 1px 2px rgba(20,28,60,.035)' } } }, plugins: [] };

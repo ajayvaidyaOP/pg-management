@@ -1,0 +1,21 @@
+export interface ModuleConfig { title:string; description:string; singular:string; statuses:string[]; amountLabel?:string; extra?:string; icon?:string; }
+export const modules:Record<string,ModuleConfig>={
+ enquiries:{title:'Enquiries',description:'Turn interested visitors into happy residents.',singular:'enquiry',statuses:['New Enquiry','Contacted','Visit Scheduled','Visited','Interested','Booking Confirmed','Converted','Lost'],amountLabel:'Budget (INR)',extra:'Notes'},
+ bookings:{title:'Bookings',description:'Manage reservations and secure your next admissions.',singular:'booking',statuses:['Pending','Confirmed','Cancelled','Converted'],amountLabel:'Booking amount (INR)',extra:'Room / bed and notes'},
+ 'check-in-out':{title:'Check-in / Check-out',description:'Make every arrival and departure seamless.',singular:'stay record',statuses:['Upcoming','Checked In','Notice Period','Checked Out'],extra:'Room / bed and notes'},
+ payments:{title:'Rent & Payments',description:'Track collections, dues, and every transaction.',singular:'payment',statuses:['Paid','Partially Paid','Pending','Overdue','Refunded','Cancelled'],amountLabel:'Amount (INR)',extra:'Payment method and notes'},
+ invoices:{title:'Invoices',description:'Create and track tenant invoices; export records to CSV.',singular:'invoice',statuses:['Paid','Pending','Overdue','Cancelled'],amountLabel:'Invoice amount (INR)',extra:'Line items and notes'},
+ expenses:{title:'Expenses',description:'Keep costs under control and your books in order.',singular:'expense',statuses:['Pending','Approved','Rejected','Paid'],amountLabel:'Amount (INR)',extra:'Vendor and category'},
+ deposits:{title:'Security deposits',description:'Track refundable liabilities, separately from revenue.',singular:'deposit',statuses:['Held','Partially Refunded','Refunded','Adjusted'],amountLabel:'Deposit amount (INR)',extra:'Refund details'},
+ staff:{title:'Staff',description:'Manage your team and keep everyone connected.',singular:'staff member',statuses:['Active','On Leave','Inactive'],amountLabel:'Monthly salary (INR)',extra:'Role and responsibilities'},
+ complaints:{title:'Complaints',description:'Resolve issues quickly and keep residents happy.',singular:'complaint',statuses:['New','Assigned','In Progress','Resolved','Closed'],extra:'Description and resolution notes'},
+ maintenance:{title:'Maintenance',description:'Plan repairs and keep your properties in top shape.',singular:'maintenance task',statuses:['Scheduled','In Progress','Completed','Cancelled'],amountLabel:'Estimated cost (INR)',extra:'Task details'},
+ visitors:{title:'Visitors',description:'Keep a clear record of everyone coming and going.',singular:'visitor',statuses:['Pending','Approved','Checked In','Checked Out','Denied'],extra:'Tenant and purpose'},
+ attendance:{title:'Attendance',description:'Track daily attendance, leave, and outings.',singular:'attendance record',statuses:['Present','Absent','On Leave','Late','Outing'],extra:'Notes'},
+ food:{title:'Food & Mess',description:'Plan menus and manage meal subscriptions.',singular:'menu',statuses:['Active','Draft','Archived'],amountLabel:'Monthly charge (INR)',extra:'Breakfast, lunch and dinner'},
+ inventory:{title:'Inventory',description:'Know what you own, where it is, and its condition.',singular:'inventory item',statuses:['Good','Needs Repair','Under Maintenance','Replaced'],amountLabel:'Quantity',extra:'Location and vendor'},
+ agreements:{title:'Agreements',description:'Manage rental agreements and upcoming renewals.',singular:'agreement',statuses:['Draft','Active','Expiring Soon','Expired','Renewed'],extra:'Agreement terms'},
+ documents:{title:'Documents',description:'Securely organize important business and tenant documents.',singular:'document',statuses:['Pending','Verified','Rejected','Archived'],extra:'Document type and notes'},
+ users:{title:'Users & Permissions',description:'Give your team the right access to the right things.',singular:'team member',statuses:['Active','Invited','Inactive'],extra:'Role and assigned properties'},
+ audit:{title:'Audit logs',description:'A complete history of important actions in your workspace.',singular:'activity',statuses:['CREATE','EDIT','DELETE','LOGIN','APPROVE'],extra:'Details'}
+};
