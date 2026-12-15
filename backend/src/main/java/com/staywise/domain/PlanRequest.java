@@ -1,0 +1,5 @@
+package com.staywise.domain;
+import jakarta.persistence.*;
+import java.time.Instant;
+@Entity @Table(name="plan_requests")
+public class PlanRequest { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id; @Column(name="business_id",nullable=false) private Long businessId; @Column(nullable=false,length=30) private String plan; @Column(nullable=false,length=20) private String cycle="MONTHLY"; @Column(nullable=false,length=30) private String status="REQUESTED"; @Column(name="created_at",nullable=false) private Instant createdAt=Instant.now(); public Long getId(){return id;} public void setId(Long id){this.id=id;} public Long getBusinessId(){return businessId;} public void setBusinessId(Long businessId){this.businessId=businessId;} public String getPlan(){return plan;} public void setPlan(String plan){this.plan=plan;} public String getCycle(){return cycle;} public void setCycle(String cycle){this.cycle=cycle;} public String getStatus(){return status;} public void setStatus(String status){this.status=status;} public Instant getCreatedAt(){return createdAt;} public void setCreatedAt(Instant createdAt){this.createdAt=createdAt;} }

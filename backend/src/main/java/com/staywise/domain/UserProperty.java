@@ -1,0 +1,4 @@
+package com.staywise.domain;
+import jakarta.persistence.*;
+@Entity @Table(name="user_properties",uniqueConstraints=@UniqueConstraint(name="uk_user_property",columnNames={"user_id","property_id"}))
+public class UserProperty { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id; @Column(name="business_id",nullable=false) private Long businessId; @Column(name="user_id",nullable=false) private Long userId; @Column(name="property_id",nullable=false) private Long propertyId; public Long getId(){return id;} public void setId(Long id){this.id=id;} public Long getBusinessId(){return businessId;} public void setBusinessId(Long businessId){this.businessId=businessId;} public Long getUserId(){return userId;} public void setUserId(Long userId){this.userId=userId;} public Long getPropertyId(){return propertyId;} public void setPropertyId(Long propertyId){this.propertyId=propertyId;} }

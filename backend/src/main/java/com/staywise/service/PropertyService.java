@@ -1,0 +1,25 @@
+package com.staywise.service;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.staywise.domain.*;
+import com.staywise.repository.*;
+import com.staywise.security.TenantGuard;
+import com.staywise.web.PropertyRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import java.math.BigDecimal;
+import java.util.*;
+@Service
+public class PropertyService {
+ private final PropertyRepository properties;private final RoomRepository rooms;private final BedRepository beds;private final TenantGuard guard;private final AuditService audit;private final ObjectMapper json;private final LedgerRepository ledger;private final PlanService plans;
+ public PropertyService(PropertyRepository properties,RoomRepository rooms,BedRepository beds,TenantGuard guard,AuditService audit,ObjectMapper json,LedgerRepository ledger,PlanService plans){this.properties=properties;this.rooms=rooms;this.beds=beds;this.guard=guard;this.audit=audit;this.json=json;this.ledger=ledger;this.plans=plans;}
+ public List<Map<String,Object>> list(){guard.authorize("properties","VIEW");return properties.findByBusinessIdOrderById(guard.business()).stream().filter(p->guard.canAccess(p.getId())).map(this::dto).toList();}
+ public Property get(Long id){guard.authorize("properties","VIEW");guard.property(id);return properties.findByIdAndBusinessId(id,guard.business()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Property not found."));}
+ @Transactional public Map<String,Object> create(PropertyRequest r){guard.authorize("properties","CREATE");if(properties.existsByBusinessIdAndCodeIgnoreCase(guard.business(),r.code()))throw new ResponseStatusException(HttpStatus.CONFLICT,"This property code is already in use.");plans.propertyLimit();Property p=new Property();p.setBusinessId(guard.business());apply(p,r);p=properties.save(p);audit.log("properties","CREATE",p.getId(),"Created property "+p.getName());return dto(p);}
+ @Transactional public Map<String,Object> update(Long id,PropertyRequest r){guard.authorize("properties","EDIT");Property p=get(id);if(!p.getCode().equalsIgnoreCase(r.code())&&properties.existsByBusinessIdAndCodeIgnoreCase(guard.business(),r.code()))throw new ResponseStatusException(HttpStatus.CONFLICT,"This property code is already in use.");apply(p,r);p=properties.save(p);audit.log("properties","EDIT",p.getId(),"Updated property "+p.getName());return dto(p);}
+ @Transactional public Map<String,String> archive(Long id){guard.authorize("properties","DELETE");Property p=get(id);p.setStatus("Archived");properties.save(p);audit.log("properties","ARCHIVE",id,"Archived property "+p.getName());return Map.of("message","Property archived.");}
+ private void apply(Property p,PropertyRequest r){p.setName(r.name().trim());p.setCode(r.code().trim().toUpperCase());p.setAddress(r.address().trim());p.setCity(r.city().trim());p.setState(r.state().trim());p.setPin(r.pin());p.setGender(r.gender()==null?"Co-living":r.gender());p.setFloors(r.floors()==0?1:r.floors());p.setRent(r.rent()==null?BigDecimal.ZERO:r.rent());p.setDeposit(r.deposit()==null?BigDecimal.ZERO:r.deposit());p.setManager(r.manager());p.setContact(r.contact());p.setImage(r.image());p.setMapsUrl(r.mapsUrl());p.setRules(r.rules());p.setStatus(r.status()==null?"Active":r.status());p.setFood(Boolean.TRUE.equals(r.food()));p.setParking(Boolean.TRUE.equals(r.parking()));p.setCheckIn(r.checkIn());p.setCheckOut(r.checkOut());try{p.setAmenities(json.writeValueAsString(r.amenities()==null?List.of():r.amenities()));}catch(Exception e){throw new IllegalStateException(e);}}
+ public Map<String,Object> dto(Property p){Map<String,Object> m=new LinkedHashMap<>();m.put("id",p.getId());m.put("name",p.getName());m.put("code",p.getCode());m.put("address",p.getAddress());m.put("city",p.getCity());m.put("state",p.getState());m.put("pin",p.getPin());m.put("gender",p.getGender());m.put("floors",p.getFloors());m.put("rooms",rooms.countByBusinessIdAndProperty_Id(p.getBusinessId(),p.getId()));m.put("beds",beds.countByBusinessIdAndRoom_Property_Id(p.getBusinessId(),p.getId()));m.put("occupied",beds.countByBusinessIdAndRoom_Property_IdAndStatus(p.getBusinessId(),p.getId(),"Occupied"));m.put("rent",p.getRent());m.put("deposit",p.getDeposit());m.put("revenue",FinancialCalculator.collectedRevenue(ledger.findByBusinessIdAndPropertyIdAndEntryDateBetween(p.getBusinessId(),p.getId(),java.time.LocalDate.now().withDayOfMonth(1),java.time.LocalDate.now())));m.put("manager",p.getManager());m.put("status",p.getStatus());m.put("image",p.getImage());m.put("contact",p.getContact());m.put("mapsUrl",p.getMapsUrl());m.put("rules",p.getRules());m.put("food",p.isFood());m.put("parking",p.isParking());m.put("checkIn",p.getCheckIn());m.put("checkOut",p.getCheckOut());try{m.put("amenities",json.readValue(p.getAmenities()==null?"[]":p.getAmenities(),new TypeReference<List<String>>(){}));}catch(Exception e){m.put("amenities",List.of());}return m;}
+}

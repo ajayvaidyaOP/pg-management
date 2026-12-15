@@ -1,0 +1,7 @@
+{
+  "name": "staywise-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["frontend"],
+  "scripts": {"dev":"npm --prefix frontend run dev","build":"npm --prefix frontend run build","test":"npm --prefix frontend test","backend":"cd backend && ./gradlew bootRun","backend:test":"cd backend && ./gradlew test"}
+}

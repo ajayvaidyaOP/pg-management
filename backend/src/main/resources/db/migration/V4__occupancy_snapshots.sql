@@ -1,0 +1,2 @@
+CREATE TABLE occupancy_snapshots (id BIGINT AUTO_INCREMENT PRIMARY KEY, business_id BIGINT NOT NULL, property_id BIGINT NULL, snapshot_month DATE NOT NULL, occupancy DECIMAL(5,2) NOT NULL, occupied INT NOT NULL, beds INT NOT NULL, CONSTRAINT fk_snapshot_business FOREIGN KEY (business_id) REFERENCES businesses(id), CONSTRAINT fk_snapshot_property FOREIGN KEY (property_id) REFERENCES properties(id), CONSTRAINT uk_snapshot UNIQUE(business_id,property_id,snapshot_month));
+CREATE INDEX idx_snapshot_business_month ON occupancy_snapshots(business_id,snapshot_month);
