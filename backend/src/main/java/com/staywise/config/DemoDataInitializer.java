@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 import org.springframework.boot.ApplicationArguments;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,6 +33,8 @@ public class DemoDataInitializer implements ApplicationRunner {
   private final UserPropertyRepository assignments;
   private final CrmActivityRepository crmActivities;
   private final CrmFollowupRepository crmFollowups;
+  private final SubscriptionRepository subscriptions;
+  private final String configuredAdminEmail;
 
   public DemoDataInitializer(
     UserRepository users,
@@ -49,7 +52,9 @@ public class DemoDataInitializer implements ApplicationRunner {
     OccupancyRepository snapshots,
     UserPropertyRepository assignments,
     CrmActivityRepository crmActivities,
-    CrmFollowupRepository crmFollowups
+    CrmFollowupRepository crmFollowups,
+    SubscriptionRepository subscriptions,
+    @Value("${app.super-admin.email:}") String configuredAdminEmail
   ) {
     this.users = users;
     this.businesses = businesses;
@@ -67,11 +72,16 @@ public class DemoDataInitializer implements ApplicationRunner {
     this.assignments = assignments;
     this.crmActivities = crmActivities;
     this.crmFollowups = crmFollowups;
+    this.subscriptions = subscriptions;
+    this.configuredAdminEmail = configuredAdminEmail;
   }
 
   @Override
   @Transactional
   public void run(ApplicationArguments args) {
+    if ((configuredAdminEmail == null || configuredAdminEmail.isBlank()) && !users.existsByEmailIgnoreCase("admin@kirayabook.example") && !users.existsByEmailIgnoreCase("admin@pgrova.example") && !users.existsByEmailIgnoreCase("admin@staywise.example")) {
+      AppUser admin = new AppUser(); admin.setName("Platform Demo"); admin.setEmail("admin@kirayabook.example"); admin.setPasswordHash(encoder.encode("Admin@123456")); admin.setRole(Role.SUPER_ADMIN); admin.setVerified(true); users.save(admin);
+    }
     if (users.existsByEmailIgnoreCase("ajay@urbannest.in")) return;
     Business b = new Business();
     b.setName("Urban Nest Living");
@@ -81,6 +91,7 @@ public class DemoDataInitializer implements ApplicationRunner {
     b.setState("Maharashtra");
     b.setTrialEnds(Instant.now().plus(14, java.time.temporal.ChronoUnit.DAYS));
     b = businesses.save(b);
+    Subscription subscription = new Subscription(); subscription.setBusinessId(b.getId()); subscription.setPlan("Growth"); subscription.setCycle("MONTHLY"); subscription.setStatus("TRIAL"); subscription.setBillingMode("TRIAL"); subscription.setTrialEnds(b.getTrialEnds()); subscription.setPropertySlots(4); subscriptions.save(subscription);
     AppUser u = new AppUser();
     u.setBusinessId(b.getId());
     u.setName("Ajay Kumar");

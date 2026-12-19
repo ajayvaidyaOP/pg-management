@@ -110,20 +110,18 @@ public class PlanService {
   public void propertyLimit() {
     if (
       properties.countByBusinessIdAndStatusNot(guard.business(), "Archived") >=
-      current().getPropertyLimit()
+      PropertySubscriptionCalculator.slots(access.get(guard.business()).getPropertySlots())
     ) throw new ResponseStatusException(
       HttpStatus.PAYMENT_REQUIRED,
-      "Your plan's property limit has been reached. Upgrade to add another property."
+      "Your property subscription limit has been reached. Add a property subscription to add another property."
     );
   }
 
-  public void bedLimit(int additional) {
-    if (
-      beds.countByBusinessId(guard.business()) + additional >
-      current().getBedLimit()
-    ) throw new ResponseStatusException(
-      HttpStatus.PAYMENT_REQUIRED,
-      "Your plan's bed limit has been reached. Upgrade to add more beds."
+  public void bedLimit(Long propertyId, long additional) {
+    long used = propertyId == null ? 0 : beds.countByBusinessIdAndRoom_Property_Id(guard.business(), propertyId);
+    if (additional < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Additional beds cannot be negative.");
+    if (used > current().getBedLimit() - additional) throw new ResponseStatusException(
+      HttpStatus.PAYMENT_REQUIRED, "This property has reached its plan bed limit. Upgrade to add more beds."
     );
   }
 

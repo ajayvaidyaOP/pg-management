@@ -39,7 +39,7 @@ import {
   Select,
   Skeleton,
 } from '../components/ui';
-import { dateTime, errorMessage, exportCsv, money, shortDate, today } from '../lib/utils';
+import { dateTime, errorMessage, exportCsv, money, shortDate, today, whatsappUrl } from '../lib/utils';
 
 const pipeline: LeadStage[] = [
   'New Enquiry',
@@ -231,6 +231,14 @@ export function Enquiries() {
       setParams(next, { replace: true });
     }
   };
+  const changeView = (v: 'pipeline' | 'list' | 'followups' | 'overview') => {
+    setView(v);
+    if (params.get('view')) {
+      const next = new URLSearchParams(params);
+      next.delete('view');
+      setParams(next, { replace: true });
+    }
+  };
   const select = async (lead: Lead, tab = 'Activity') => {
     try {
       setDetailTab(tab);
@@ -314,7 +322,7 @@ export function Enquiries() {
   const exportLeads = () => {
     if (!filtered.length) return;
     exportCsv(
-      'staywise-enquiries',
+      'kirayabook-enquiries',
       filtered.map((l) => ({
         Name: l.name,
         Mobile: l.phone,
@@ -381,7 +389,7 @@ export function Enquiries() {
         <button
           className="card crm-stat-action"
           onClick={() => {
-            setView('followups');
+            changeView('followups');
             setFollowFilter('Overdue');
           }}
         >
@@ -397,19 +405,19 @@ export function Enquiries() {
       </div>
       <div className="crm-toolbar">
         <div className="filter-tabs">
-          <button className={view === 'pipeline' ? 'selected' : ''} onClick={() => setView('pipeline')}>
+          <button className={view === 'pipeline' ? 'selected' : ''} aria-pressed={view === 'pipeline'} onClick={() => changeView('pipeline')}>
             <Columns3 size={15} />
             Pipeline
           </button>
-          <button className={view === 'list' ? 'selected' : ''} onClick={() => setView('list')}>
+          <button className={view === 'list' ? 'selected' : ''} aria-pressed={view === 'list'} onClick={() => changeView('list')}>
             <List size={15} />
             List
           </button>
-          <button className={view === 'followups' ? 'selected' : ''} onClick={() => setView('followups')}>
+          <button className={view === 'followups' ? 'selected' : ''} aria-pressed={view === 'followups'} onClick={() => changeView('followups')}>
             <CalendarClock size={15} />
             Follow-ups {scopedFollowups.length > 0 && <span>{scopedFollowups.length}</span>}
           </button>
-          <button className={view === 'overview' ? 'selected' : ''} onClick={() => setView('overview')}>
+          <button className={view === 'overview' ? 'selected' : ''} aria-pressed={view === 'overview'} onClick={() => changeView('overview')}>
             <ChartNoAxesCombined size={15} />
             Overview
           </button>
@@ -488,6 +496,7 @@ export function Enquiries() {
           </div>
           <button
             className={`crm-closed-toggle ${showClosed ? 'selected' : ''}`}
+            aria-pressed={showClosed}
             onClick={() => {
               setShowClosed(!showClosed);
               if (filter === 'Converted' || filter === 'Lost') setFilter('All');
@@ -527,7 +536,7 @@ export function Enquiries() {
           leads={scoped}
           onLead={select}
           onFollowups={() => {
-            setView('followups');
+            changeView('followups');
             setFollowFilter('All');
           }}
         />
@@ -672,6 +681,7 @@ export function Enquiries() {
                 <button
                   key={s}
                   className={followFilter === s ? 'selected' : ''}
+                  aria-pressed={followFilter === s}
                   onClick={() => setFollowFilter(s)}
                 >
                   {s}
@@ -1316,6 +1326,7 @@ function LeadDetail({
             </p>
           </div>
           <Badge>{lead.status}</Badge>
+          {whatsappUrl(lead.phone) && <a className="btn btn-secondary" href={whatsappUrl(lead.phone)} target="_blank" rel="noopener noreferrer" title="Opens WhatsApp; send manually. No automated message is sent."><MessageSquareText size={15} />Open WhatsApp</a>}
         </div>
         <div className="detail-grid">
           <div>
@@ -1395,7 +1406,7 @@ function LeadDetail({
         )}
         <div className="profile-tabs">
           {['Activity', 'Follow-ups', 'Bookings'].map((t) => (
-            <button key={t} className={tab === t ? 'selected' : ''} onClick={() => setTab(t)}>
+            <button key={t} className={tab === t ? 'selected' : ''} aria-pressed={tab === t} onClick={() => setTab(t)}>
               {t}
             </button>
           ))}
@@ -1977,7 +1988,7 @@ export function Bookings() {
       <div className="module-toolbar">
         <div className="filter-tabs">
           {['All', 'Confirmed', 'Converted', 'Cancelled', 'Pending'].map((s) => (
-            <button key={s} className={status === s ? 'selected' : ''} onClick={() => setStatus(s)}>
+            <button key={s} className={status === s ? 'selected' : ''} aria-pressed={status === s} onClick={() => setStatus(s)}>
               {s}
             </button>
           ))}

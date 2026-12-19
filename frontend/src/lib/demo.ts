@@ -1,8 +1,18 @@
+import { brand } from './brand';
 import type { Dashboard, Notification, Property, Room, Tenant, User, WorkspaceRecord } from './types';
+export const demoAccounts = {
+  admin: { email: brand.demoAdminEmail, password: 'Admin@123456', name: 'Platform Demo' },
+  subscriber: { email: 'ajay@urbannest.in', password: 'Demo@12345', name: 'Ajay Kumar' },
+} as const;
 export const demoUser: User = {
   id: 1,
   name: 'Ajay Kumar',
-  email: 'ajay@urbannest.in',
+  firstName: 'Ajay',
+  lastName: 'Kumar',
+  phone: '+91 98765 43210',
+  city: 'Pune',
+  state: 'Maharashtra',
+  email: demoAccounts.subscriber.email,
   role: 'OWNER',
   businessId: 1,
   businessName: 'Urban Nest Living',

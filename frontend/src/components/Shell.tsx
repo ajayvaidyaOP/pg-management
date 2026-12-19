@@ -50,7 +50,6 @@ import {
   ClipboardCheck,
   ArrowUpRight,
 } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
 import { useApp } from '../lib/context';
 import {
   auth,
@@ -61,74 +60,19 @@ import {
   tenantApi,
 } from '../lib/api';
 import type { Followup } from '../lib/crmTypes';
+import { demoAccounts } from '../lib/demo';
 import { followupBucket } from '../lib/crmAnalytics';
 import { Avatar, Button, IconButton, Modal, Toast } from './ui';
+import DemoGuide from './DemoGuide';
+import { MobileBottomNav, MobileMore } from './mobile/More';
 import type { Notification } from '../lib/types';
-import { cn } from '../lib/utils';
-export const navigation: {
-  title: string;
-  items: { label: string; path: string; icon: LucideIcon; badge?: string }[];
-}[] = [
-  {
-    title: 'OVERVIEW',
-    items: [{ label: 'Dashboard', path: '/', icon: LayoutDashboard }],
-  },
-  {
-    title: 'PROPERTY OPERATIONS',
-    items: [
-      { label: 'Properties', path: '/properties', icon: Building2 },
-      { label: 'Rooms & Beds', path: '/rooms', icon: BedDouble },
-      { label: 'Tenants', path: '/tenants', icon: Users },
-      { label: 'Enquiries', path: '/enquiries', icon: MessageSquareText },
-      { label: 'Bookings', path: '/bookings', icon: CalendarCheck },
-      { label: 'Check-in / Check-out', path: '/check-in-out', icon: DoorOpen },
-    ],
-  },
-  {
-    title: 'FINANCIALS',
-    items: [
-      { label: 'Rent & Payments', path: '/payments', icon: Wallet },
-      { label: 'Invoices', path: '/invoices', icon: ReceiptText },
-      { label: 'Expenses', path: '/expenses', icon: CreditCard },
-      { label: 'Deposits', path: '/deposits', icon: ShieldCheck },
-      { label: 'Reports', path: '/reports', icon: ChartNoAxesCombined },
-    ],
-  },
-  {
-    title: 'OPERATIONS',
-    items: [
-      { label: 'Staff', path: '/staff', icon: Users },
-      { label: 'Complaints', path: '/complaints', icon: MessageSquareText },
-      { label: 'Maintenance', path: '/maintenance', icon: Wrench },
-      { label: 'Visitors', path: '/visitors', icon: DoorOpen },
-      { label: 'Attendance', path: '/attendance', icon: ClipboardCheck },
-      { label: 'Food & Mess', path: '/food', icon: Utensils },
-      { label: 'Inventory', path: '/inventory', icon: Boxes },
-    ],
-  },
-  {
-    title: 'MANAGEMENT',
-    items: [
-      { label: 'Agreements', path: '/agreements', icon: FileText },
-      { label: 'Documents', path: '/documents', icon: FolderOpen },
-      { label: 'Notifications', path: '/notifications', icon: BellRing },
-      { label: 'Analytics', path: '/analytics', icon: ChartNoAxesCombined },
-    ],
-  },
-  {
-    title: 'SETTINGS',
-    items: [
-      { label: 'Business Settings', path: '/settings', icon: Settings },
-      { label: 'Users & Permissions', path: '/users', icon: UserRoundCog },
-      { label: 'Subscription', path: '/subscription', icon: Sparkles },
-      { label: 'Integrations', path: '/integrations', icon: Plug },
-      { label: 'Audit Logs', path: '/audit', icon: ClipboardList },
-    ],
-  },
-];
+import { cn, errorMessage, notificationTime } from '../lib/utils';
+import { brand, isDemoAdminEmail } from '../lib/brand';
+import { navigation } from '../lib/navigation';
+export { navigation } from '../lib/navigation';
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="brand">
+    <div className="brand" title={brand.name}>
       <span className="brand-icon">
         <House size={24} strokeWidth={2.1} />
         <span />
@@ -136,13 +80,16 @@ export function Logo({ compact = false }: { compact?: boolean }) {
       {!compact && (
         <div>
           <strong>
-            staywise<span>.</span>
+            {brand.name}<span aria-hidden="true" />
           </strong>
           <small>PG MANAGEMENT</small>
         </div>
       )}
     </div>
   );
+}
+export function BrandCredit() {
+  return <span className="brand-credit">Powered by <strong>{brand.creator}</strong></span>;
 }
 export default function Shell({ children }: { children: ReactNode }) {
   const {
@@ -166,6 +113,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           title: 'PLATFORM',
           items: [
             { label: 'Platform admin', path: '/admin', icon: ShieldCheck },
+            { label: 'Subscribers', path: '/admin?tab=subscribers', icon: Users },
           ],
         },
       ]
@@ -181,13 +129,20 @@ export default function Shell({ children }: { children: ReactNode }) {
                     path: '/admin',
                     icon: ShieldCheck,
                   },
+                  { label: 'Subscribers', path: '/admin?tab=subscribers', icon: Users },
                 ],
               },
             ]
           : [group],
       );
   const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    const resize = () => { if (window.innerWidth < 1024) setCollapsed(false); };
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
   const [mobile, setMobile] = useState(false);
+  const [more, setMore] = useState(false);
   const [profile, setProfile] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [bell, setBell] = useState(false);
@@ -201,10 +156,24 @@ export default function Shell({ children }: { children: ReactNode }) {
   >([]);
   const [reminders, setReminders] = useState<Followup[]>([]);
   const [help, setHelp] = useState(false);
+  const [guide, setGuide] = useState(false);
   const [workspace, setWorkspace] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const searchRef = useRef<HTMLInputElement>(null);
+  const bellRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (bellRef.current && !bellRef.current.contains(target)) setBell(false);
+      if (profileRef.current && !profileRef.current.contains(target)) setProfile(false);
+      if (workspaceRef.current && !workspaceRef.current.contains(target)) setWorkspace(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, []);
   useEffect(() => {
     const refresh = () =>
       notificationApi
@@ -212,8 +181,8 @@ export default function Shell({ children }: { children: ReactNode }) {
         .then(setNotifications)
         .catch(() => {});
     if (!platform) refresh();
-    if (!platform) window.addEventListener('staywise-notifications', refresh);
-    return () => window.removeEventListener('staywise-notifications', refresh);
+    if (!platform) window.addEventListener('kirayabook-notifications', refresh);
+    return () => window.removeEventListener('kirayabook-notifications', refresh);
   }, [platform]);
   useEffect(() => {
     const refresh = () => {
@@ -233,14 +202,15 @@ export default function Shell({ children }: { children: ReactNode }) {
     };
     refresh();
     const timer = window.setInterval(refresh, 60000);
-    window.addEventListener('staywise-crm', refresh);
+    window.addEventListener('kirayabook-crm', refresh);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('staywise-crm', refresh);
+      window.removeEventListener('kirayabook-crm', refresh);
     };
   }, [user?.role]);
   useEffect(() => {
     setMobile(false);
+    setMore(false);
     setProfile(false);
     setBell(false);
   }, [location.pathname]);
@@ -255,25 +225,30 @@ export default function Shell({ children }: { children: ReactNode }) {
         setBell(false);
         setProfile(false);
         setWorkspace(false);
+        setMore(false);
       }
     };
     window.addEventListener('keydown', fn);
     return () => window.removeEventListener('keydown', fn);
   }, [platform]);
   useEffect(() => {
-    if (search) setTimeout(() => searchRef.current?.focus(), 50);
+    if (!search) return;
+    const timer = window.setTimeout(() => searchRef.current?.focus(), 50);
+    return () => window.clearTimeout(timer);
   }, [search]);
   useEffect(() => {
     if (!platform && query.length > 1) {
+      let active = true;
       tenantApi
         .list()
-        .then((t) =>
+        .then((t) => {
+          if (!active) return;
           setTenantResults(
             t
               .filter((x) => x.name.toLowerCase().includes(query.toLowerCase()))
               .slice(0, 4),
-          ),
-        )
+          );
+        })
         .catch(() => {});
       if (
         user &&
@@ -286,7 +261,8 @@ export default function Shell({ children }: { children: ReactNode }) {
       )
         crmApi
           .leads()
-          .then((l) =>
+          .then((l) => {
+            if (!active) return;
             setLeadResults(
               l
                 .filter((x) =>
@@ -295,17 +271,18 @@ export default function Shell({ children }: { children: ReactNode }) {
                     .includes(query.toLowerCase()),
                 )
                 .slice(0, 4),
-            ),
-          )
+            );
+          })
           .catch(() => {});
-    } else {
-      setTenantResults([]);
-      setLeadResults([]);
+      return () => {
+        active = false;
+      };
     }
+    setTenantResults([]);
+    setLeadResults([]);
   }, [query, user?.role, platform]);
   const current =
-    menu.flatMap((g) => g.items).find((i) => i.path === location.pathname)
-      ?.label || (platform ? 'Platform admin' : 'Dashboard');
+    menu.flatMap((g) => g.items).find((i) => i.path === (location.pathname === '/admin' && new URLSearchParams(location.search).get('tab') === 'subscribers' ? '/admin?tab=subscribers' : location.pathname))?.label || (platform ? 'Platform admin' : 'Dashboard');
   const unread = notifications.filter((n) => !n.read).length;
   const dueReminders = reminders.filter(
     (f) =>
@@ -322,7 +299,12 @@ export default function Shell({ children }: { children: ReactNode }) {
     }
   };
   const logout = async () => {
-    await auth.logout();
+    try {
+      await auth.logout();
+    } catch (e) {
+      toast('Unable to sign out', errorMessage(e), 'error');
+      return;
+    }
     setUser(null);
     navigate('/login');
   };
@@ -357,9 +339,13 @@ export default function Shell({ children }: { children: ReactNode }) {
             )}
           </IconButton>
         </div>
-        <div className="workspace-wrap">
+        <div className="workspace-wrap" ref={workspaceRef}>
           <button
             className="workspace-switcher"
+            aria-haspopup={platform ? undefined : 'menu'}
+            aria-expanded={platform ? undefined : workspace}
+            aria-label={platform ? `${brand.platform} workspace` : `Switch workspace: ${user?.businessName || 'Urban Nest Living'}`}
+            aria-disabled={platform || undefined}
             onClick={() => {
               if (!platform) setWorkspace(!workspace);
             }}
@@ -372,7 +358,7 @@ export default function Shell({ children }: { children: ReactNode }) {
                 <span>
                   <strong>
                     {platform
-                      ? 'Staywise Platform'
+                      ? brand.platform
                       : user?.businessName || 'Urban Nest Living'}
                   </strong>
                   <small>
@@ -390,11 +376,12 @@ export default function Shell({ children }: { children: ReactNode }) {
             )}
           </button>
           {workspace && !platform && (
-            <div className="dropdown workspace-dropdown">
+            <div className="dropdown workspace-dropdown" role="menu">
               <div className="dropdown-label">YOUR WORKSPACE</div>
               <button
                 onClick={() => {
                   setWorkspace(false);
+        setMore(false);
                   navigate('/settings');
                 }}
               >
@@ -405,6 +392,7 @@ export default function Shell({ children }: { children: ReactNode }) {
               <button
                 onClick={() => {
                   setWorkspace(false);
+        setMore(false);
                   navigate('/onboarding');
                 }}
               >
@@ -423,15 +411,16 @@ export default function Shell({ children }: { children: ReactNode }) {
                   to={item.path}
                   end={item.path === '/'}
                   key={item.path}
+                  aria-label={collapsed ? item.label : undefined}
                   title={collapsed ? item.label : undefined}
-                  onClick={(e) => {
-                    if (previewAdmin && item.path === '/admin') {
+                  onClick={(e: React.MouseEvent<HTMLAnchorElement>) => {
+                    if (previewAdmin && item.path.startsWith('/admin')) {
                       e.preventDefault();
                       auth
                         .demoAdmin()
                         .then((u) => {
                           setUser(u);
-                          navigate('/admin');
+                          navigate(item.path);
                         })
                         .catch((error) =>
                           toast(
@@ -442,9 +431,7 @@ export default function Shell({ children }: { children: ReactNode }) {
                         );
                     }
                   }}
-                  className={({ isActive }) =>
-                    cn('nav-item', isActive && 'active')
-                  }
+                  className={({ isActive }: { isActive: boolean }) => { const tab = new URLSearchParams(location.search).get('tab'); const selected = item.path.startsWith('/admin') ? location.pathname === '/admin' && (item.path.includes('?') ? tab === 'subscribers' : !tab || tab === 'overview') : isActive; return cn('nav-item', selected && 'active'); }}
                 >
                   <item.icon size={18} strokeWidth={1.8} />
                   {!collapsed && (
@@ -481,8 +468,7 @@ export default function Shell({ children }: { children: ReactNode }) {
               </div>
             </div>
           )}
-          {!platform && (
-            <button className="sidebar-footer" onClick={() => setHelp(true)}>
+          <button className="sidebar-footer" onClick={() => setHelp(true)}>
               <CircleHelp size={18} />
               {!collapsed && (
                 <>
@@ -490,8 +476,7 @@ export default function Shell({ children }: { children: ReactNode }) {
                   <ArrowUpRight size={15} />
                 </>
               )}
-            </button>
-          )}
+          </button>
         </div>
       </aside>
       <div className="main-shell">
@@ -512,10 +497,13 @@ export default function Shell({ children }: { children: ReactNode }) {
           </div>
           <div className="topbar-actions">
             {!platform && (
-              <button className="global-search" onClick={() => setSearch(true)}>
-                <Search size={17} />
+              <button
+                className="global-search"
+                onClick={() => setSearch(true)}
+              >
+                <Search size={17} aria-hidden="true" />
                 <span>Search anything...</span>
-                <kbd>⌘ K</kbd>
+                <kbd aria-hidden="true">⌘ K</kbd>
               </button>
             )}
             {!platform && (
@@ -539,23 +527,37 @@ export default function Shell({ children }: { children: ReactNode }) {
               </div>
             )}
             {!platform && (
-              <div className="bell-wrap">
+              <div className="bell-wrap" ref={bellRef}>
                 <IconButton
                   aria-label="Notifications"
+                  aria-describedby={unread > 0 ? 'bell-unread-count' : undefined}
+                  aria-haspopup="menu"
+                  aria-expanded={bell}
                   onClick={() => setBell(!bell)}
                 >
                   <Bell size={20} />
                   {(unread > 0 || dueReminders.length > 0) && (
                     <span className="notification-dot" />
                   )}
+                  {unread > 0 && (
+                    <span id="bell-unread-count" className="sr-only">
+                      {unread} unread notifications
+                    </span>
+                  )}
                 </IconButton>
                 {bell && (
-                  <div className="dropdown notification-dropdown">
+                  <div className="dropdown notification-dropdown" role="menu">
                     <div className="notification-heading">
                       <h3>
                         Notifications <span>{unread}</span>
                       </h3>
-                      <button onClick={() => markRead()}>Mark all read</button>
+                      <button
+                        onClick={() => markRead()}
+                        disabled={unread === 0}
+                        aria-label="Mark all notifications as read"
+                      >
+                        Mark all read
+                      </button>
                     </div>
                     {dueReminders.length > 0 && (
                       <button
@@ -591,7 +593,7 @@ export default function Shell({ children }: { children: ReactNode }) {
                         <span>
                           <strong>{n.title}</strong>
                           <small>{n.message}</small>
-                          <em>{n.time}</em>
+                          <em>{notificationTime(n.time)}</em>
                         </span>
                         {!n.read && <i />}
                       </button>
@@ -607,9 +609,11 @@ export default function Shell({ children }: { children: ReactNode }) {
               </div>
             )}
             <span className="topbar-divider" />
-            <div className="profile-wrap">
+            <div className="profile-wrap" ref={profileRef}>
               <button
                 className="profile-button"
+                aria-haspopup="menu"
+                aria-expanded={profile}
                 onClick={() => setProfile(!profile)}
               >
                 <Avatar name={user?.name || 'Ajay Kumar'} size="sm" />
@@ -624,12 +628,12 @@ export default function Shell({ children }: { children: ReactNode }) {
                 <ChevronDown size={14} />
               </button>
               {profile && (
-                <div className="dropdown profile-dropdown">
+                <div className="dropdown profile-dropdown" role="menu">
                   <div className="dropdown-label">
                     {user?.email || 'ajay@urbannest.in'}
                   </div>
                   {!platform && (
-                    <button onClick={() => navigate('/settings')}>
+                    <button onClick={() => navigate('/profile')}>
                       <Settings size={17} />
                       Account settings
                     </button>
@@ -642,6 +646,16 @@ export default function Shell({ children }: { children: ReactNode }) {
                     <button onClick={() => navigate('/subscription')}>
                       <Sparkles size={17} />
                       Manage subscription
+                    </button>
+                  )}
+                  {demoEnabled && platform && (getMode() === 'demo' || isDemoAdminEmail(user?.email)) && (
+                    <button onClick={async () => { try { const u = await auth.login(demoAccounts.subscriber.email, demoAccounts.subscriber.password); setUser(u); setProfile(false); navigate('/'); } catch (e: any) { toast('Unable to switch demo', e.message, 'error'); } }}>
+                      <Building2 size={17} /> Open subscriber demo
+                    </button>
+                  )}
+                  {(previewAdmin || (demoEnabled && user?.email === demoAccounts.subscriber.email)) && (
+                    <button onClick={async () => { try { const u = await auth.demoAdmin(); setUser(u); setProfile(false); navigate('/admin'); } catch (e: any) { toast('Unable to switch demo', e.message, 'error'); } }}>
+                      <ShieldCheck size={17} /> Open super admin demo
                     </button>
                   )}
                   {(platform || previewAdmin) && (
@@ -661,7 +675,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         </header>
         <main className="main-content">{children}</main>
         <footer className="app-footer">
-          <span>© 2026 Staywise. Built for better living.</span>
+          <span>© 2026 {brand.name}. <BrandCredit /></span>
           <span>
             <span className="live-dot" />
             {platform
@@ -676,6 +690,8 @@ export default function Shell({ children }: { children: ReactNode }) {
           </span>
         </footer>
       </div>
+      <MobileBottomNav open={more} setOpen={setMore} platform={platform} />
+      {more && <MobileMore showPlatform={previewAdmin} onClose={() => setMore(false)} onHelp={() => setHelp(true)} onPlatform={async () => { if (previewAdmin) { try { setUser(await auth.demoAdmin()); navigate('/admin'); } catch (e) { toast('Platform demo unavailable', (e as Error).message, 'error'); } } else navigate('/admin'); }} />}
       <div className="toast-stack">
         {toasts.map((t) => (
           <Toast key={t.id} {...t} onClose={() => dismiss(t.id)} />
@@ -692,6 +708,8 @@ export default function Shell({ children }: { children: ReactNode }) {
               <Search size={19} />
               <input
                 ref={searchRef}
+                aria-label="Search modules, properties, tenants and enquiries"
+                role="searchbox"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search anything..."
@@ -761,7 +779,13 @@ export default function Shell({ children }: { children: ReactNode }) {
               ))}
               {searchItems.length === 0 &&
                 !tenantResults.length &&
-                !leadResults.length && (
+                !leadResults.length &&
+                !(
+                  query &&
+                  properties.some((p) =>
+                    p.name.toLowerCase().includes(query.toLowerCase()),
+                  )
+                ) && (
                   <p className="muted p-4">
                     No matching records. Try “properties”, “Aarav” or an enquiry
                     name.
@@ -774,11 +798,12 @@ export default function Shell({ children }: { children: ReactNode }) {
       {help && (
         <Modal
           title="How can we help?"
-          description="Everything you need to get the most out of Staywise."
+          description={`Everything you need to get the most out of ${brand.name}.`}
           onClose={() => setHelp(false)}
         >
           <div className="help-options">
-            <button
+            {demoEnabled && <button onClick={() => { setHelp(false); setGuide(true); }}><Sparkles size={23} /><span><strong>Demo walkthrough</strong><small>Learn what each role can do and where to start.</small></span><ArrowRight size={18} /></button>}
+            {platform ? <><button onClick={() => { setHelp(false); navigate('/admin?tab=subscribers'); }}><Users size={23} /><span><strong>Manage subscribers</strong><small>Provision owners and manage access.</small></span><ArrowRight size={18} /></button><button onClick={() => { setHelp(false); navigate('/admin?tab=invoices'); }}><ReceiptText size={23} /><span><strong>Review invoices</strong><small>See pending invoices and verify payments.</small></span><ArrowRight size={18} /></button></> : <><button
               onClick={() => {
                 setHelp(false);
                 navigate('/onboarding');
@@ -804,17 +829,19 @@ export default function Shell({ children }: { children: ReactNode }) {
               </span>
               <ArrowRight size={18} />
             </button>
-            <a href="mailto:support@staywise.in">
+            </>}
+            <a href={`mailto:${brand.supportEmail}`}>
               <Headphones size={23} />
               <span>
                 <strong>Contact support</strong>
-                <small>support@staywise.in</small>
+                <small>{brand.supportEmail}</small>
               </span>
               <ArrowUpRight size={18} />
             </a>
           </div>
         </Modal>
       )}
+      {guide && <DemoGuide onClose={() => setGuide(false)} />}
     </div>
   );
 }

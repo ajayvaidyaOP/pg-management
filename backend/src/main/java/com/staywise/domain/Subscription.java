@@ -18,6 +18,9 @@ public class Subscription {
   @Column(nullable = false, length = 30)
   private String plan = "Growth";
 
+  @Column(name = "property_slots", nullable = false)
+  private int propertySlots = 1;
+
   @Column(nullable = false, length = 20)
   private String cycle = "MONTHLY";
 
@@ -50,6 +53,9 @@ public class Subscription {
 
   @Column(name = "billing_mode", nullable = false, length = 20)
   private String billingMode = "UNKNOWN";
+
+  public int getPropertySlots() { return propertySlots; }
+  public void setPropertySlots(int value) { propertySlots = value; }
 
   public String getBillingMode() {
     return billingMode;

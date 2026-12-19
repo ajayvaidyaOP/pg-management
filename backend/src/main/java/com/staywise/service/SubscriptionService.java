@@ -75,6 +75,7 @@ public class SubscriptionService {
     m.put("plans", plans.findAll().stream().map(this::planDto).toList());
     m.put("subscription", subscriptionDto(s));
     m.put("usage", usage(guard.business()));
+    m.put("propertySlots", PropertySubscriptionCalculator.slots(s.getPropertySlots()));
     m.put(
       "invoices",
       invoices
@@ -88,54 +89,20 @@ public class SubscriptionService {
   }
 
   @Transactional
-  public Map<String, Object> checkout(String planName, String cycle) {
+  public Map<String, Object> checkout(String planName, String cycle) { return checkout(planName, cycle, null); }
+
+  @Transactional
+  public Map<String, Object> checkout(String planName, String cycle, Integer additional) {
     guard.authorize("subscription", "EDIT");
-    Plan p = plan(planName);
-    ensureCapacity(p, guard.business());
-    String c = cycle(cycle);
-    String provider = razorpay.enabled() ? "RAZORPAY" : "MANUAL";
-    businesses
-      .lockById(guard.business())
-      .orElseThrow(() -> notFound("Business not found."));
-    Optional<SubscriptionInvoice> existing =
-      invoices.findFirstByBusinessIdAndPlanAndCycleAndStatusAndProviderOrderByIdDesc(
-        guard.business(),
-        p.getName(),
-        c,
-        "PENDING",
-        provider
-      );
-    if (existing.isPresent()) {
-      Map<String, Object> m = invoiceDto(existing.get());
-      m.put("mode", provider);
-      m.put("keyId", razorpay.enabled() ? razorpay.key() : null);
-      return m;
-    }
-    SubscriptionInvoice i = newInvoice(
-      guard.business(),
-      p,
-      c,
-      razorpay.enabled() ? "RAZORPAY" : "MANUAL"
-    );
-    if (razorpay.enabled()) {
-      i.setProviderOrderId(razorpay.createOrder(i));
-      invoices.save(i);
-    }
-    log(
-      i.getBusinessId(),
-      "INVOICE_CREATED",
-      "Invoice SW-" +
-      i.getId() +
-      " created for " +
-      p.getName() +
-      " · " +
-      c +
-      "."
-    );
-    Map<String, Object> m = invoiceDto(i);
-    m.put("mode", razorpay.enabled() ? "RAZORPAY" : "MANUAL");
-    m.put("keyId", razorpay.enabled() ? razorpay.key() : null);
-    return m;
+    businesses.lockById(guard.business()).orElseThrow(() -> notFound("Business not found."));
+    Plan p = plan(planName); String c = cycle(cycle); String provider = razorpay.enabled() ? "RAZORPAY" : "MANUAL";
+    Quote q=quote(guard.business(),p,c,additional); ensureCapacity(p,guard.business(),q.targetSlots());
+    Optional<SubscriptionInvoice> existing = invoices.findByBusinessIdOrderByIdDesc(guard.business()).stream().filter(i->i.getPlan().equals(p.getName())&&i.getCycle().equals(c)&&i.getQuantity()==q.quantity()&&i.getKind().equals(q.kind())&&i.getStatus().equals("PENDING")&&i.getProvider().equals(provider)&&i.getAmount().compareTo(q.amount())==0).findFirst();
+    if (existing.isPresent()) { Map<String,Object> m=invoiceDto(existing.get());m.put("mode",provider);m.put("keyId",razorpay.enabled()?razorpay.key():null);return m; }
+    SubscriptionInvoice i=newInvoice(guard.business(),p,c,provider,q);
+    if(razorpay.enabled()){i.setProviderOrderId(razorpay.createOrder(i));invoices.save(i);}
+    log(i.getBusinessId(),"INVOICE_CREATED","Invoice PG-"+i.getId()+" created for "+p.getName()+" · "+c+" · "+q.quantity()+" property subscription(s) ("+q.kind()+").");
+    Map<String,Object> m=invoiceDto(i);m.put("mode",provider);m.put("keyId",razorpay.enabled()?razorpay.key():null);return m;
   }
 
   @Transactional
@@ -145,7 +112,7 @@ public class SubscriptionService {
     String cycleName,
     int days
   ) {
-    return adminActivate(businessId, planName, cycleName, days, null);
+    return adminActivate(businessId, planName, cycleName, days, null, null);
   }
 
   @Transactional
@@ -233,7 +200,8 @@ public class SubscriptionService {
       HttpStatus.CONFLICT,
       "This payment reference is already linked to another invoice."
     );
-    ensureCapacity(plan(i.getPlan()), i.getBusinessId());
+    int existing=PropertySubscriptionCalculator.slots(access.get(i.getBusinessId()).getPropertySlots());
+    ensureCapacity(plan(i.getPlan()), i.getBusinessId(), "ADDON".equals(i.getKind()) ? PropertySubscriptionCalculator.add(existing,i.getQuantity()) : "LEGACY".equals(i.getKind()) ? existing : PropertySubscriptionCalculator.slots(i.getQuantity()));
     i.setReference(ref);
     i.setNotes(clean(notes, 1000));
     return activateInvoice(
@@ -252,22 +220,27 @@ public class SubscriptionService {
     String cycleName,
     int days,
     String reason
-  ) {
+  ) { return adminActivate(businessId,planName,cycleName,days,reason,null); }
+
+  @Transactional
+  public Map<String,Object> adminActivate(Long businessId,String planName,String cycleName,int days,String reason,Integer propertySlots) {
     guard.superAdmin();
     Plan p = plan(planName);
-    ensureCapacity(p, businessId);
     String c = cycle(cycleName);
-    business(businessId);
+    businesses.lockById(businessId).orElseThrow(() -> notFound("Business not found."));
     if (days < 1 || days > 3660) throw bad(
       "Activation days must be between 1 and 3660."
     );
     String note = clean(reason, 1000);
     Subscription s = access.locked(businessId);
+    int slots=propertySlots==null?PropertySubscriptionCalculator.slots(s.getPropertySlots()):PropertySubscriptionCalculator.quantity(propertySlots);
+    ensureCapacity(p,businessId,slots);
     if ("SUSPENDED".equals(s.getStatus())) throw bad(
       "Resume the business before granting access."
     );
     s.setPlan(p.getName());
     s.setCycle(c);
+    s.setPropertySlots(slots);
     s.setStatus("ACTIVE");
     s.setBillingMode("COMP");
     s.setPreviousStatus(null);
@@ -287,7 +260,7 @@ public class SubscriptionService {
       c +
       " for " +
       days +
-      " days. No payment recorded." +
+      " days for "+slots+" property subscription(s). No payment recorded." +
       (note.isEmpty() ? "" : " " + note)
     );
     return subscriptionDto(s);
@@ -387,33 +360,13 @@ public class SubscriptionService {
   }
 
   @Transactional
-  public Map<String, Object> createInvoice(
-    Long businessId,
-    String planName,
-    String cycleName
-  ) {
-    guard.superAdmin();
-    business(businessId);
-    Plan p = plan(planName);
-    ensureCapacity(p, businessId);
-    SubscriptionInvoice i = newInvoice(
-      businessId,
-      p,
-      cycle(cycleName),
-      "MANUAL"
-    );
-    log(
-      businessId,
-      "INVOICE_CREATED",
-      "Invoice SW-" +
-      i.getId() +
-      " created by platform admin for " +
-      p.getName() +
-      " · " +
-      i.getCycle() +
-      "."
-    );
-    return invoiceDto(i);
+  public Map<String,Object> createInvoice(Long businessId,String planName,String cycleName) { return createInvoice(businessId,planName,cycleName,null); }
+
+  @Transactional
+  public Map<String,Object> createInvoice(Long businessId,String planName,String cycleName,Integer additional) {
+    guard.superAdmin(); businesses.lockById(businessId).orElseThrow(()->notFound("Business not found.")); Plan p=plan(planName);String c=cycle(cycleName);
+    Quote q=quote(businessId,p,c,additional);ensureCapacity(p,businessId,q.targetSlots());SubscriptionInvoice i=newInvoice(businessId,p,c,"MANUAL",q);
+    log(businessId,"INVOICE_CREATED","Invoice PG-"+i.getId()+" created by platform admin for "+p.getName()+" · "+i.getCycle()+" · "+q.quantity()+" property subscription(s) ("+q.kind()+").");return invoiceDto(i);
   }
 
   public List<Map<String, Object>> adminInvoices() {
@@ -530,6 +483,7 @@ public class SubscriptionService {
       .toList();
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("businesses", bs.size());
+    m.put("propertySubscriptions", ss.stream().mapToLong(x -> PropertySubscriptionCalculator.slots(x.getPropertySlots())).sum());
     m.put("active", count(ss, "ACTIVE"));
     m.put("paidSubscribers", paid.size());
     m.put(
@@ -611,9 +565,8 @@ public class SubscriptionService {
     if (data.get("annualPrice") != null) p.setAnnualPrice(
       decimal(data.get("annualPrice"))
     );
-    if (data.get("propertyLimit") != null) p.setPropertyLimit(
-      integer(data.get("propertyLimit"))
-    );
+    if (data.get("propertyLimit") != null && integer(data.get("propertyLimit")) != 1) throw bad("Each subscription covers exactly one property. Add subscriptions for more properties.");
+    p.setPropertyLimit(1);
     if (data.get("bedLimit") != null) p.setBedLimit(
       integer(data.get("bedLimit"))
     );
@@ -633,19 +586,17 @@ public class SubscriptionService {
     return planDto(p);
   }
 
-  private SubscriptionInvoice newInvoice(
-    Long businessId,
-    Plan p,
-    String cycle,
-    String provider
-  ) {
-    SubscriptionInvoice i = new SubscriptionInvoice();
-    i.setBusinessId(businessId);
-    i.setPlan(p.getName());
-    i.setCycle(cycle);
-    i.setAmount(price(p, cycle));
-    i.setProvider(provider);
-    return invoices.save(i);
+  private record Quote(int quantity,int targetSlots,String kind,BigDecimal amount) {}
+  private Quote quote(Long businessId,Plan p,String cycle,Integer extra) {
+    Subscription s=access.get(businessId);int current=PropertySubscriptionCalculator.slots(s.getPropertySlots());int additional=extra==null?0:extra;
+    if(additional<0)throw bad("Additional subscriptions cannot be negative.");
+    int target=PropertySubscriptionCalculator.add(current,additional);BigDecimal unit=price(p,cycle);
+    boolean addon=additional>0&&"PAID".equals(s.getBillingMode())&&s.getEndsAt()!=null&&s.getEndsAt().isAfter(Instant.now())&&Objects.equals(p.getName(),s.getPlan())&&Objects.equals(cycle,s.getCycle())&&Set.of("ACTIVE","PAST_DUE","CANCELLED").contains(access.effective(s));
+    if(addon)return new Quote(additional,target,"ADDON",PropertySubscriptionCalculator.addon(unit,additional,cycle,Instant.now(),s.getEndsAt()));
+    return new Quote(target,target,"FULL",PropertySubscriptionCalculator.full(unit,target));
+  }
+  private SubscriptionInvoice newInvoice(Long businessId,Plan p,String cycle,String provider,Quote q) {
+    SubscriptionInvoice i=new SubscriptionInvoice();i.setBusinessId(businessId);i.setPlan(p.getName());i.setCycle(cycle);i.setQuantity(q.quantity());i.setKind(q.kind());i.setAmount(q.amount());i.setProvider(provider);return invoices.save(i);
   }
 
   private Map<String, Object> activateInvoice(
@@ -664,48 +615,37 @@ public class SubscriptionService {
       HttpStatus.CONFLICT,
       "This payment is already linked to another invoice."
     );
-    ensureCapacity(plan(i.getPlan()), i.getBusinessId());
+    businesses.lockById(i.getBusinessId()).orElseThrow(() -> notFound("Business not found."));
+    Subscription s = access.locked(i.getBusinessId());
+    int current=PropertySubscriptionCalculator.slots(s.getPropertySlots());int quantity=PropertySubscriptionCalculator.slots(i.getQuantity());boolean addon="ADDON".equals(i.getKind());boolean legacy="LEGACY".equals(i.getKind());int slots=addon?PropertySubscriptionCalculator.add(current,quantity):legacy?current:quantity;
+    if(legacy&&current>1)throw bad("This historical invoice predates per-property billing. Create a new invoice for all current property subscriptions.");
+    if(!addon&&!legacy&&slots<current)throw bad("This invoice no longer covers all property subscriptions. Create a new invoice for the current quantity.");
+    if(addon&&(!"PAID".equals(s.getBillingMode())||!Objects.equals(s.getPlan(),i.getPlan())||!Objects.equals(s.getCycle(),i.getCycle())||s.getEndsAt()==null||!s.getEndsAt().isAfter(Instant.now())))throw bad("This add-on invoice is no longer valid. Create a renewal invoice instead.");
+    ensureCapacity(plan(i.getPlan()), i.getBusinessId(), slots);
     i.setStatus("PAID");
     i.setPaidAt(Instant.now());
     if (payment != null) i.setProviderPaymentId(payment);
     if (notes != null) i.setNotes(notes);
     invoices.save(i);
-    Subscription s = access.locked(i.getBusinessId());
     Instant start = Instant.now();
-    if (
-      s.getEndsAt() != null &&
-      s.getEndsAt().isAfter(start) &&
-      Objects.equals(s.getPlan(), i.getPlan()) &&
-      Objects.equals(s.getCycle(), i.getCycle()) &&
-      Set.of("ACTIVE", "PAST_DUE", "CANCELLED").contains(access.effective(s))
-    ) start = s.getEndsAt();
-    if ("SUSPENDED".equals(s.getStatus())) {
-      s.setPreviousStatus("ACTIVE");
-    } else s.setStatus("ACTIVE");
-    s.setPlan(i.getPlan());
-    s.setCycle(i.getCycle());
-    s.setBillingMode("PAID");
-    s.setStartsAt(start);
-    s.setEndsAt(
-      "ANNUAL".equals(i.getCycle())
-        ? start.plus(365, ChronoUnit.DAYS)
-        : start.plus(30, ChronoUnit.DAYS)
-    );
-    s.setGraceEnds(s.getEndsAt().plus(3, ChronoUnit.DAYS));
-    s.setAmount(i.getAmount());
+    if (!addon && s.getEndsAt() != null && s.getEndsAt().isAfter(start) && Objects.equals(s.getPlan(), i.getPlan()) && Objects.equals(s.getCycle(), i.getCycle()) && Set.of("ACTIVE", "PAST_DUE", "CANCELLED").contains(access.effective(s))) start = s.getEndsAt();
+    if ("SUSPENDED".equals(s.getStatus())) { s.setPreviousStatus("ACTIVE"); } else s.setStatus("ACTIVE");
+    s.setPlan(i.getPlan());s.setCycle(i.getCycle());s.setPropertySlots(slots);s.setBillingMode("PAID");
+    if(!addon){s.setStartsAt(start);s.setEndsAt("ANNUAL".equals(i.getCycle())?start.plus(365,ChronoUnit.DAYS):start.plus(30,ChronoUnit.DAYS));s.setGraceEnds(s.getEndsAt().plus(3,ChronoUnit.DAYS));}
+    s.setAmount(legacy?i.getAmount():PropertySubscriptionCalculator.full(price(plan(i.getPlan()),i.getCycle()),slots));
     s.setUpdatedAt(Instant.now());
     subscriptions.save(s);
     syncBusiness(i.getBusinessId(), s);
     log(
       i.getBusinessId(),
       "INVOICE_PAID",
-      "Invoice SW-" +
+      "Invoice PG-" +
       i.getId() +
       " marked paid; " +
       i.getPlan() +
       " · " +
       i.getCycle() +
-      "." +
+      " · "+i.getQuantity()+" property subscription(s) ("+i.getKind()+")." +
       (i.getReference() == null
           ? ""
           : " Reference: " + i.getReference() + ".") +
@@ -743,14 +683,15 @@ public class SubscriptionService {
           "PAID".equals(i.getStatus()) &&
           i.getAmount().signum() > 0 &&
           Objects.equals(i.getPlan(), s.getPlan()) &&
-          Objects.equals(i.getCycle(), s.getCycle())
+          Objects.equals(i.getCycle(), s.getCycle()) &&
+          !"ADDON".equals(i.getKind())
       )
       .max(Comparator.comparing(SubscriptionInvoice::getId))
       .map(SubscriptionInvoice::getAmount)
       .orElseGet(() ->
         plans
           .findByName(s.getPlan())
-          .map(p -> price(p, s.getCycle()))
+          .map(p -> PropertySubscriptionCalculator.full(price(p, s.getCycle()), PropertySubscriptionCalculator.slots(s.getPropertySlots())))
           .orElse(BigDecimal.ZERO)
       );
     return "ANNUAL".equals(s.getCycle())
@@ -793,6 +734,7 @@ public class SubscriptionService {
     m.put("createdAt", b.getCreatedAt());
     m.put("plan", s.getPlan());
     m.put("cycle", s.getCycle());
+    m.put("propertySlots", PropertySubscriptionCalculator.slots(s.getPropertySlots()));
     m.put("status", access.effective(s));
     m.put("trialEnds", s.getTrialEnds());
     m.put("startsAt", s.getStartsAt());
@@ -859,13 +801,13 @@ public class SubscriptionService {
       activity(
         null,
         "REGISTERED",
-        "Business registered on Staywise.",
+        "Business registered on KirayaBook.",
         "System",
         b.getCreatedAt()
       )
     );
     for (SubscriptionInvoice i : list) {
-      String number = "SW-" + i.getId();
+      String number = "PG-" + i.getId();
       boolean created = result
         .stream()
         .anyMatch(
@@ -978,15 +920,8 @@ public class SubscriptionService {
       .orElseThrow(() -> notFound("Business not found."));
   }
 
-  private void ensureCapacity(Plan p, Long businessId) {
-    if (
-      properties.countByBusinessIdAndStatusNot(businessId, "Archived") >
-        p.getPropertyLimit() ||
-      beds.countByBusinessId(businessId) > p.getBedLimit() ||
-      planService.staffCount(businessId) > p.getStaffLimit()
-    ) throw bad(
-      "Your current usage exceeds this plan. Reduce usage or choose a higher plan."
-    );
+  private void ensureCapacity(Plan p, Long businessId, int slots) {
+    if(properties.countByBusinessIdAndStatusNot(businessId,"Archived")>slots || properties.findByBusinessIdOrderById(businessId).stream().filter(x->!"Archived".equals(x.getStatus())).anyMatch(x->beds.countByBusinessIdAndRoom_Property_Id(businessId,x.getId())>p.getBedLimit()) || planService.staffCount(businessId)>p.getStaffLimit()) throw bad("Your current usage exceeds this plan. Reduce usage or choose a higher plan.");
   }
 
   private Plan plan(String name) {
@@ -1053,7 +988,7 @@ public class SubscriptionService {
     m.put("name", p.getName());
     m.put("monthlyPrice", p.getMonthlyPrice());
     m.put("annualPrice", p.getAnnualPrice());
-    m.put("propertyLimit", p.getPropertyLimit());
+    m.put("propertyLimit", 1);
     m.put("bedLimit", p.getBedLimit());
     m.put("staffLimit", p.getStaffLimit());
     m.put("storageMb", p.getStorageMb());
@@ -1067,6 +1002,7 @@ public class SubscriptionService {
     m.put("id", s.getId());
     m.put("plan", s.getPlan());
     m.put("cycle", s.getCycle());
+    m.put("propertySlots", PropertySubscriptionCalculator.slots(s.getPropertySlots()));
     m.put("status", access.effective(s));
     m.put("trialEnds", s.getTrialEnds());
     m.put("startsAt", s.getStartsAt());
@@ -1098,6 +1034,8 @@ public class SubscriptionService {
       });
     m.put("plan", i.getPlan());
     m.put("cycle", i.getCycle());
+    m.put("quantity", PropertySubscriptionCalculator.slots(i.getQuantity()));
+    m.put("kind", i.getKind());
     m.put("amount", i.getAmount());
     m.put("currency", i.getCurrency());
     m.put("status", i.getStatus());

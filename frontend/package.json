@@ -1,5 +1,5 @@
 {
-  "name": "staywise-frontend",
+  "name": "kirayabook-frontend",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,7 +7,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "vitest run", "test:e2e": "playwright test"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource/inter": "^5.2.5",
@@ -17,7 +18,7 @@
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.30.1",
+    "react-router-dom": "^7.18.8",
     "recharts": "^2.15.3"
   },
   "devDependencies": {
@@ -32,6 +33,6 @@
     "tailwindcss": "^3.4.19",
     "typescript": "~5.7.3",
     "vite": "^6.4.6",
-    "vitest": "^3.0.8"
+    "vitest": "^4.1.12"
   }
 }

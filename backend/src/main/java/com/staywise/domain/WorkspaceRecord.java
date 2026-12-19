@@ -15,7 +15,7 @@ public class WorkspaceRecord {
  @Column(name="property_id") private Long propertyId;
  @Column(length=160) private String property;
  @Column(precision=14,scale=2) private BigDecimal amount;
- private LocalDate date;
+ private LocalDate date; @Column(name="due_date") private LocalDate dueDate;
  @Column(columnDefinition="TEXT") private String description;
  @Column(length=160) private String assignee;
  @Column(length=180) private String email;
@@ -31,7 +31,7 @@ public class WorkspaceRecord {
  @Column(name="lost_reason",length=500) private String lostReason;
  @Column(name="phone_normalized",length=20) private String phoneNormalized;
  @Column(name="ledger_id") private Long ledgerId;
- public Long getId(){return id;} public void setId(Long value){id=value;}
+ public LocalDate getDueDate(){return dueDate;} public void setDueDate(LocalDate value){dueDate=value;} public Long getId(){return id;} public void setId(Long value){id=value;}
  public Long getBusinessId(){return businessId;} public void setBusinessId(Long value){businessId=value;}
  public String getModule(){return module;} public void setModule(String value){module=value;}
  public String getName(){return name;} public void setName(String value){name=value;}

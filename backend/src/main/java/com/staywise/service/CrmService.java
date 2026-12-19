@@ -26,6 +26,9 @@ public class CrmService {
     "Lost"
   );
   private static final Set<String> STAGES = Set.copyOf(STAGE_ORDER);
+  private static final DateTimeFormatter FOLLOWUP_TIME = DateTimeFormatter
+    .ofPattern("d MMM, h:mm a", Locale.ENGLISH)
+    .withZone(ZoneId.of("Asia/Kolkata"));
   private static final Set<String> ACTIVITY_TYPES = Set.of(
     "Call",
     "WhatsApp",
@@ -177,7 +180,7 @@ public class CrmService {
     apply(x, r);
     x = records.save(x);
     event(x.getId(), null, "System", "Enquiry created");
-    audit.log("enquiries", "CREATE", x.getId(), "Created enquiry " + x.getName());
+    audit.log("enquiries", "CREATE", x.getId(), "Created enquiry " + x.getName(), x.getPropertyId());
     return leadDto(x);
   }
 
@@ -213,7 +216,7 @@ public class CrmService {
     apply(x, r);
     changeStage(x, next, reason);
     records.save(x);
-    audit.log("enquiries", "EDIT", id, "Updated enquiry " + x.getName());
+    audit.log("enquiries", "EDIT", id, "Updated enquiry " + x.getName(), x.getPropertyId());
     return leadDto(x);
   }
 
@@ -228,7 +231,7 @@ public class CrmService {
     validateStage(x, r.status(), reason);
     changeStage(x, r.status(), reason);
     records.save(x);
-    audit.log("enquiries", "EDIT", id, "Updated enquiry " + x.getName());
+    audit.log("enquiries", "EDIT", id, "Updated enquiry " + x.getName(), x.getPropertyId());
     return leadDto(x);
   }
 
@@ -308,7 +311,7 @@ public class CrmService {
     f.setDueAt(r.dueAt());
     f.setNote(r.note());
     f = followups.save(f);
-    event(id, null, "System", "Follow-up scheduled for " + r.dueAt());
+    event(id, null, "System", "Follow-up scheduled for " + FOLLOWUP_TIME.format(r.dueAt()));
     return followupDto(f);
   }
 
@@ -456,7 +459,7 @@ public class CrmService {
     lead.setStatus("Booking Confirmed");
     records.save(lead);
     event(lead.getId(), null, "System", "Bed " + bed.getNumber() + " reserved for " + r.date());
-    audit.log("bookings", "CREATE", b.getId(), "Reserved bed for " + lead.getName());
+    audit.log("bookings", "CREATE", b.getId(), "Reserved bed for " + lead.getName(), b.getPropertyId());
     return bookingDto(b);
   }
 
@@ -499,7 +502,7 @@ public class CrmService {
       records.save(lead);
       event(b.getLeadId(), null, "System", "Booking cancelled");
     }
-    audit.log("bookings", "EDIT", id, "Cancelled booking " + b.getName());
+    audit.log("bookings", "EDIT", id, "Cancelled booking " + b.getName(), b.getPropertyId());
     return bookingDto(b);
   }
 
@@ -583,7 +586,7 @@ public class CrmService {
     records.save(lead);
     closeFollowups(leadId);
     event(leadId, t.getId(), "System", "Enquiry converted and tenant checked in");
-    audit.log("tenants", "CREATE", t.getId(), "Checked in " + t.getName());
+    audit.log("tenants", "CREATE", t.getId(), "Checked in " + t.getName(), t.getPropertyId());
     return tenantDto(t);
   }
 
@@ -743,7 +746,7 @@ public class CrmService {
       financialRecord(t, "deposits", "Refunded", refund, r.date(), e.getId(), r.notes());
     }
     event(null, t.getId(), "System", "Checked out; refund " + refund + ", deductions " + deductions);
-    audit.log("tenants", "EDIT", t.getId(), "Checked out " + t.getName());
+    audit.log("tenants", "EDIT", t.getId(), "Checked out " + t.getName(), t.getPropertyId());
     return tenantDto(t);
   }
 
@@ -786,7 +789,7 @@ public class CrmService {
       r.notes()
     );
     event(null, t.getId(), "System", r.category() + " recorded as " + r.status() + ": " + r.amount());
-    audit.log("payments", "CREATE", e.getId(), "Recorded " + r.category() + " for " + t.getName());
+    audit.log("payments", "CREATE", e.getId(), "Recorded " + r.category() + " for " + t.getName(), t.getPropertyId());
     return ledgerDto(e);
   }
 

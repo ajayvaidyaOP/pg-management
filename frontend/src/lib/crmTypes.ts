@@ -103,6 +103,8 @@ export interface LedgerItem {
   method?: string;
   reference?: string;
   notes?: string;
+  dueDate?: string;
+  invoiceNumber?: string;
 }
 export interface TenantProfile {
   lead?: Lead;
@@ -130,6 +132,7 @@ export interface TenantProfile {
   documents: import('./types').WorkspaceRecord[];
   visitors: import('./types').WorkspaceRecord[];
 }
+export interface RecurringInvoice { id: number; businessId?: number; tenantId: number; tenant?: string; propertyId: number; dayOfMonth: number; amount: number; active: boolean; nextDate: string; lastGenerated?: string; }
 export interface Plan {
   id?: number;
   name: string;
@@ -146,6 +149,7 @@ export interface SubscriptionState {
   id?: number;
   plan: string;
   cycle: string;
+  propertySlots?: number;
   status: string;
   trialEnds?: string;
   startsAt?: string;
@@ -161,6 +165,8 @@ export interface SubscriptionInvoice {
   plan: string;
   cycle: string;
   amount: number;
+  quantity?: number;
+  kind?: string;
   currency: string;
   status: string;
   provider: string;
@@ -182,6 +188,7 @@ export interface SubscriptionData {
   usage: { properties: number; beds: number; staff: number };
   invoices: SubscriptionInvoice[];
   provider: string;
+  propertySlots?: number;
 }
 export interface AdminBusiness {
   id: number;
@@ -194,6 +201,7 @@ export interface AdminBusiness {
   ownerEmail?: string;
   plan: string;
   cycle: string;
+  propertySlots?: number;
   status: string;
   trialEnds?: string;
   startsAt?: string;
@@ -212,6 +220,7 @@ export interface AdminBusiness {
 }
 export interface AdminOverview {
   businesses: number;
+  propertySubscriptions?: number;
   active: number;
   paidSubscribers: number;
   activePaid: number;
@@ -257,6 +266,7 @@ export interface TeamMember {
   id: number;
   name: string;
   email: string;
+  phone?: string;
   role: string;
   enabled?: boolean;
   verified?: boolean;
@@ -284,25 +294,25 @@ export const planDetails: Record<
   Starter: {
     description: 'For independent PG owners',
     features: [
-      '1 property · 50 beds',
+      '1 property per subscription · 50 beds per property',
       '2 staff members',
       'Lead & booking CRM',
       'Rent and deposit tracking',
     ],
   },
   Growth: {
-    description: 'For growing PG businesses',
+    description: 'For growing properties',
     features: [
-      '5 properties · 250 beds',
+      '1 property per subscription · 250 beds per property',
       '10 staff members',
       'Full CRM & operational reports',
       'Complaints, staff and inventory',
     ],
   },
   Business: {
-    description: 'For multi-property operators',
+    description: 'For high-capacity properties',
     features: [
-      '15 properties · 1,000 beds',
+      '1 property per subscription · 1,000 beds per property',
       '30 staff members',
       'All operational modules',
       'Integrations & advanced reports',
@@ -311,10 +321,13 @@ export const planDetails: Record<
   Enterprise: {
     description: 'For large-scale operations',
     features: [
-      'Unlimited properties & beds',
+      '1 property per subscription · unlimited beds per property',
       'Unlimited staff',
       'All modules & integrations',
       'Dedicated onboarding support',
     ],
   },
 };
+
+export interface SubscriberProvision { businessName: string; ownerName: string; email: string; password: string; plan: string; cycle: string; propertySlots: number; trialDays: number; phone?: string; city?: string; state?: string; }
+export interface ProvisionedSubscriber { id: number; businessId: number; ownerId?: number; name: string; ownerName: string; ownerEmail: string; email: string; plan: string; cycle: string; propertySlots: number; status: string; trialEnds?: string; message: string; }

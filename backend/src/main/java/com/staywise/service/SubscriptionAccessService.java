@@ -23,15 +23,18 @@ public class SubscriptionAccessService {
   private final SubscriptionRepository subscriptions;
   private final BusinessRepository businesses;
   private final PlanRepository plans;
+  private final PropertyRepository properties;
 
   public SubscriptionAccessService(
     SubscriptionRepository subscriptions,
     BusinessRepository businesses,
-    PlanRepository plans
+    PlanRepository plans,
+    PropertyRepository properties
   ) {
     this.subscriptions = subscriptions;
     this.businesses = businesses;
     this.plans = plans;
+    this.properties = properties;
   }
 
   @Transactional
@@ -40,7 +43,7 @@ public class SubscriptionAccessService {
       .findByBusinessId(businessId)
       .orElseGet(() -> {
         Business b = businesses
-          .findById(businessId)
+          .lockById(businessId)
           .orElseThrow(() ->
             new ResponseStatusException(
               HttpStatus.FORBIDDEN,
@@ -50,6 +53,8 @@ public class SubscriptionAccessService {
         Subscription s = new Subscription();
         s.setBusinessId(businessId);
         s.setPlan(b.getPlan());
+        long existing = properties.countByBusinessIdAndStatusNot(businessId, "Archived");
+        s.setPropertySlots((int)Math.max(1, Math.min(Integer.MAX_VALUE, existing)));
         s.setStatus(b.getStatus());
         if ("TRIAL".equals(b.getStatus())) s.setBillingMode("TRIAL");
         s.setTrialEnds(

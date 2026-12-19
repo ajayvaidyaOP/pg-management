@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
 public interface BusinessRepository extends JpaRepository<Business, Long> {
+  List<Business> findByRentRemindersEnabledTrue();
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select b from Business b where b.id=:id")
   Optional<Business> lockById(@Param("id") Long id);
