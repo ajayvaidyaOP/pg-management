@@ -11,6 +11,8 @@ import '@fontsource/plus-jakarta-sans/latin-800.css';
 import './styles/index.css';
 import './styles/crm.css';
 import './styles/admin.css';
+import './styles/design.css';
+import './styles/mobile.css';
 import App from './App';
 import { AppProvider } from './lib/context';
 ReactDOM.createRoot(document.getElementById('root')!).render(

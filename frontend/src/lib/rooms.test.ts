@@ -1,0 +1,3 @@
+import { describe, expect, it } from 'vitest';
+import { bedNumber, roomCapacity, roomCategory, roomNumber } from './rooms';
+describe('room and bed numbering',()=>{it('supports arbitrary capacity beyond Z',()=>{expect(bedNumber(0)).toBe('A');expect(bedNumber(25)).toBe('Z');expect(bedNumber(26)).toBe('AA');expect(bedNumber(51)).toBe('AZ');expect(bedNumber(52)).toBe('BA');expect(roomCapacity(250)).toBe(250);expect(()=>roomCapacity(0)).toThrow();});it('avoids floor collisions and provides a sensible category',()=>{expect(roomNumber(1,100,100)).toBe('1-100');expect(roomNumber(2,1,100)).toBe('2-001');expect(roomNumber(1,99,99)).toBe('199');expect(roomCategory(30)).toBe('Multiple sharing');});});

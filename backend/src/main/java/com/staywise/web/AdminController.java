@@ -4,6 +4,8 @@ import com.staywise.domain.Plan;
 import com.staywise.repository.PlanRepository;
 import com.staywise.security.TenantGuard;
 import com.staywise.service.SubscriptionService;
+import com.staywise.service.SubscriberService;
+import jakarta.validation.Valid;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -16,21 +18,30 @@ public class AdminController {
   private final PlanRepository plans;
   private final TenantGuard guard;
   private final SubscriptionService subscriptions;
+  private final SubscriberService subscribers;
 
   public AdminController(
     PlanRepository plans,
     TenantGuard guard,
-    SubscriptionService subscriptions
+    SubscriptionService subscriptions,
+    SubscriberService subscribers
   ) {
     this.plans = plans;
     this.guard = guard;
     this.subscriptions = subscriptions;
+    this.subscribers = subscribers;
   }
 
   @GetMapping("/overview")
   public Map<String, Object> overview() {
     return subscriptions.overview();
   }
+
+  @PostMapping("/subscribers")
+  public Map<String,Object> createSubscriber(@Valid @RequestBody SubscriberRequest request) { return subscribers.create(request); }
+
+  @PostMapping("/businesses/{id}/owner-password")
+  public Map<String,String> ownerPassword(@PathVariable Long id,@Valid @RequestBody OwnerPasswordRequest request) { return subscribers.resetPassword(id,request); }
 
   @GetMapping("/businesses")
   public List<Map<String, Object>> businesses() {
@@ -116,7 +127,8 @@ public class AdminController {
       data.get("plan"),
       data.getOrDefault("cycle", "MONTHLY"),
       days(data.getOrDefault("days", "30")),
-      data.get("reason")
+      data.get("reason"),
+      optionalInt(data.get("propertySlots"))
     );
   }
 
@@ -140,9 +152,12 @@ public class AdminController {
     return subscriptions.createInvoice(
       id,
       data.get("plan"),
-      data.getOrDefault("cycle", "MONTHLY")
+      data.getOrDefault("cycle", "MONTHLY"),
+      optionalInt(data.get("additional"))
     );
   }
+
+  private Integer optionalInt(String value) { return value==null||value.isBlank()?null:days(value); }
 
   private int days(String value) {
     try {

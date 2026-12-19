@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useApp } from './lib/context';
 import Shell from './components/Shell';
@@ -15,12 +16,16 @@ import Onboarding from './pages/Onboarding';
 import Admin from './pages/Admin';
 import { Enquiries, Bookings } from './pages/Crm';
 import Team from './pages/Team';
+import Profile from './pages/Profile';
 import CheckInOut from './pages/CheckInOut';
 import { modules } from './lib/modules';
 import { Skeleton } from './components/ui';
+import RentPanel from './components/RentPanel';
 export default function App() {
   const { user, loading } = useApp();
   const location = useLocation();
+  const adminTab = location.pathname === '/admin' ? new URLSearchParams(location.search).get('tab') : '';
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [location.pathname, adminTab]);
   const authRoutes = [
     '/login',
     '/register',
@@ -65,12 +70,15 @@ export default function App() {
               <Route path="/enquiries" element={<Enquiries />} />
               <Route path="/bookings" element={<Bookings />} />
               <Route path="/users" element={<Team />} />
+              <Route path="/managers" element={<Team managers />} />
+              <Route path="/profile" element={<Profile />} />
               <Route path="/check-in-out" element={<CheckInOut />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/subscription" element={<Subscription />} />
               <Route path="/integrations" element={<Integrations />} />
               <Route path="/notifications" element={<Notifications />} />
               <Route path="/reports" element={<Reports />} />
+              <Route path="/rent-reminders" element={<RentPanel standalone />} />
               <Route path="/analytics" element={<Reports analytics />} />
               <Route path="/onboarding" element={<Onboarding />} />
               <Route path="/admin" element={<Admin />} />

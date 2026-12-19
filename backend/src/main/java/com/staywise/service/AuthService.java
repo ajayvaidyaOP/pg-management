@@ -71,9 +71,10 @@ public class AuthService {
     HttpServletRequest http
   ) {
     try {
+      String email = loginEmail(request.email());
       manager.authenticate(
         new UsernamePasswordAuthenticationToken(
-          request.email().trim().toLowerCase(),
+          email,
           request.password()
         )
       );
@@ -84,10 +85,23 @@ public class AuthService {
       );
     }
     AppUser u = users
-      .findByEmailIgnoreCase(request.email().trim())
+      .findByEmailIgnoreCase(loginEmail(request.email()))
       .orElseThrow();
     session(u, http);
     return dto(u);
+  }
+
+  private String loginEmail(String value) {
+    String email = value.trim().toLowerCase(Locale.ROOT);
+    if (demoEnabled) {
+      List<String> demoEmails = List.of("admin@kirayabook.example", "admin@pgrova.example", "admin@staywise.example");
+      if (demoEmails.contains(email) && !users.existsByEmailIgnoreCase(email)) {
+        for (String candidate : demoEmails) {
+          if (users.existsByEmailIgnoreCase(candidate)) return candidate;
+        }
+      }
+    }
+    return email;
   }
 
   @Transactional
@@ -95,41 +109,7 @@ public class AuthService {
     RegisterRequest request,
     HttpServletRequest http
   ) {
-    String address = request.email().trim().toLowerCase();
-    if (
-      users.existsByEmailIgnoreCase(address)
-    ) throw new ResponseStatusException(
-      HttpStatus.CONFLICT,
-      "An account with this email already exists."
-    );
-    Business b = new Business();
-    b.setName(request.businessName().trim());
-    b.setEmail(address);
-    b.setTrialEnds(Instant.now().plus(14, ChronoUnit.DAYS));
-    b = businesses.save(b);
-    Subscription subscription = new Subscription();
-    subscription.setBusinessId(b.getId());
-    subscription.setPlan(b.getPlan());
-    subscription.setStatus("TRIAL");
-    subscription.setBillingMode("TRIAL");
-    subscription.setTrialEnds(b.getTrialEnds());
-    subscriptions.save(subscription);
-    AppUser u = new AppUser();
-    u.setBusinessId(b.getId());
-    u.setName(request.name().trim());
-    u.setEmail(address);
-    u.setPasswordHash(encoder.encode(request.password()));
-    u.setRole(Role.OWNER);
-    String token = UUID.randomUUID().toString();
-    u.setVerificationToken(hash(token));
-    u = users.save(u);
-    email.send(
-      address,
-      "Verify your Staywise email",
-      "Verify your email: " + frontend + "/verify-email?token=" + token
-    );
-    session(u, http);
-    return dto(u);
+    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accounts are created by the platform administrator. Contact KirayaBook for your login credentials.");
   }
 
   public Map<String, Object> demo(HttpServletRequest http) {
@@ -175,6 +155,25 @@ public class AuthService {
       );
   }
 
+  public Map<String, Object> profile() { return me(); }
+
+  @Transactional
+  public Map<String, Object> profile(Map<String, Object> data) {
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (authentication == null || !(authentication.getPrincipal() instanceof AppPrincipal p)) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to continue.");
+    AppUser u = users.findById(p.userId()).orElseThrow();
+    String first = field(data, "firstName", 80), last = field(data, "lastName", 80), email = field(data, "email", 180).toLowerCase(Locale.ROOT), phone = field(data, "phone", 30), city = field(data, "city", 100), state = field(data, "state", 100);
+    if (first.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "First name is required.");
+    if (!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid email address.");
+    if (!phone.isBlank() && !phone.matches("\\+?[0-9() .-]{7,25}")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid mobile number.");
+    if (!email.equalsIgnoreCase(u.getEmail()) && users.existsByEmailIgnoreCase(email)) throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists.");
+    u.setFirstName(first); u.setLastName(last); u.setName((first + " " + last).trim()); u.setEmail(email); u.setPhone(phone); u.setCity(city); u.setState(state); users.save(u);
+    SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new AppPrincipal(u.getId(),u.getBusinessId(),u.getEmail(),u.getName(),u.getRole()),null,authentication.getAuthorities()));
+    return dto(u);
+  }
+
+  private String field(Map<String, Object> data, String key, int limit) { String value = data.get(key) == null ? "" : String.valueOf(data.get(key)).trim(); if (value.length() > limit) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, key + " must be at most " + limit + " characters."); return value; }
+
   public Map<String, Object> dto(AppUser u) {
     String business = u.getBusinessId() == null
       ? "Platform"
@@ -185,6 +184,12 @@ public class AuthService {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("id", u.getId());
     m.put("name", u.getName());
+    String[] parts = u.getName() == null ? new String[0] : u.getName().trim().split("\\s+", 2);
+    m.put("firstName", u.getFirstName() != null ? u.getFirstName() : parts.length > 0 ? parts[0] : "");
+    m.put("lastName", u.getLastName() != null ? u.getLastName() : parts.length > 1 ? parts[1] : "");
+    m.put("phone", u.getPhone() == null ? "" : u.getPhone());
+    m.put("city", u.getCity() == null ? "" : u.getCity());
+    m.put("state", u.getState() == null ? "" : u.getState());
     m.put("email", u.getEmail());
     m.put("role", u.getRole().name());
     m.put("businessId", u.getBusinessId());
@@ -204,7 +209,7 @@ public class AuthService {
         users.save(u);
         email.send(
           u.getEmail(),
-          "Reset your Staywise password",
+          "Reset your KirayaBook password",
           "Reset your password: " + frontend + "/reset-password?token=" + token
         );
       });

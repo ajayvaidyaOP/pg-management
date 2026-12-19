@@ -19,6 +19,7 @@ test('CRM lead, follow-up, booking, conversion, payment and checkout work end to
   ).toBeVisible();
   await page.getByRole('button', { name: /Test CRM Resident/ }).click();
   const detail = page.getByRole('dialog', { name: 'Test CRM Resident' });
+  await expect(detail.getByRole('link', { name: 'Open WhatsApp' })).toHaveAttribute('href', 'https://wa.me/919876599999');
   await detail
     .getByLabel('Activity note')
     .fill('Called and confirmed the move-in date.');

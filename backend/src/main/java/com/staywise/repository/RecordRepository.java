@@ -7,6 +7,7 @@ import java.util.*;
 public interface RecordRepository extends JpaRepository<WorkspaceRecord,Long> {
  List<WorkspaceRecord> findByBusinessIdAndModuleAndDeletedFalseOrderByIdDesc(Long businessId,String module);
  Optional<WorkspaceRecord> findByIdAndBusinessIdAndModuleAndDeletedFalse(Long id,Long businessId,String module);
+ Optional<WorkspaceRecord> findByIdAndBusinessIdAndModule(Long id,Long businessId,String module);
  List<WorkspaceRecord> findByBusinessIdAndTenantIdAndDeletedFalseOrderByIdDesc(Long businessId,Long tenantId);
  List<WorkspaceRecord> findByBusinessIdAndLeadIdAndModuleAndDeletedFalseOrderByIdDesc(Long businessId,Long leadId,String module);
  List<WorkspaceRecord> findByBusinessIdAndModuleAndPhoneNormalizedAndDeletedFalse(Long businessId,String module,String phone);

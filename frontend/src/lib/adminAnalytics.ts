@@ -1,3 +1,4 @@
+import { propertySlots, subscriptionPrice } from './propertySubscriptions';
 import type {
   AdminBusiness,
   AdminOverview,
@@ -72,19 +73,20 @@ export const subscriberPaid = (
   business: AdminBusiness,
   invoices: SubscriptionInvoice[],
 ) => paidInvoices(invoices, business.id).length > 0;
-export const subscriberMrr = (business: AdminBusiness, plans: Plan[]) => {
+export const subscriberMrr = (business: AdminBusiness, plans: Plan[], invoices: SubscriptionInvoice[] = []) => {
   if (
     business.billingMode === 'COMP' ||
     (business.billingMode === 'PAID' && business.amount === 0)
   )
     return 0;
   const plan = plans.find((p) => p.name === business.plan);
+  const latest = invoices.filter(i=>i.businessId===business.id && i.status==='PAID' && i.amount>0 && i.plan===business.plan && i.cycle===business.cycle && i.kind!=='ADDON').sort((a,b)=>b.id-a.id)[0];
   const amount =
     business.amount && business.amount > 0
       ? business.amount
-      : (business.cycle === 'ANNUAL'
+      : latest?.amount ?? subscriptionPrice((business.cycle === 'ANNUAL'
           ? plan?.annualPrice
-          : plan?.monthlyPrice) || 0;
+          : plan?.monthlyPrice) || 0, propertySlots(business.propertySlots));
   return business.cycle === 'ANNUAL'
     ? Math.round((amount / 12) * 100) / 100
     : amount;
@@ -106,11 +108,12 @@ export function adminMetrics(
   );
   const mrr =
     Math.round(
-      recurring.reduce((sum, b) => sum + subscriberMrr(b, plans), 0) * 100,
+      recurring.reduce((sum, b) => sum + subscriberMrr(b, plans, invoices), 0) * 100,
     ) / 100;
   const pending = invoices.filter((i) => i.status === 'PENDING');
   return {
     businesses: businesses.length,
+    propertySubscriptions: businesses.reduce((sum,b)=>sum+propertySlots(b.propertySlots),0),
     active: counts('ACTIVE'),
     paidSubscribers: paid.length,
     activePaid: recurring.filter((b) => effectiveStatus(b, now) === 'ACTIVE')

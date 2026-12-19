@@ -33,7 +33,7 @@ test('platform overview separates paid, trials, pending and recurring revenue', 
   ).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
-  expect((await download).suggestedFilename()).toBe('staywise-subscribers.csv');
+  expect((await download).suggestedFilename()).toBe('kirayabook-subscribers.csv');
   await page.getByRole('tab', { name: 'Subscribers' }).click();
   await page.getByLabel('Subscription status').selectOption('PAID');
   await expect(
@@ -68,9 +68,9 @@ test('subscriber detail shows billing and activity and manual payment updates pa
   let detail = page.getByRole('dialog', { name: 'Manage BlueSky Residences' });
   await expect(detail.getByText('Neha Shah', { exact: true })).toBeVisible();
   await detail.getByRole('button', { name: 'Billing', exact: true }).click();
-  await expect(detail.getByText('SW-1004', { exact: true })).toBeVisible();
+  await expect(detail.getByText('PG-1004', { exact: true })).toBeVisible();
   await detail.getByRole('button', { name: 'Mark paid' }).click();
-  const paid = page.getByRole('dialog', { name: 'Mark SW-1004 paid' });
+  const paid = page.getByRole('dialog', { name: 'Mark PG-1004 paid' });
   await paid.getByLabel('Payment reference').fill('QA-UTR-1004');
   await paid.getByRole('button', { name: 'Confirm payment' }).click();
   await expect(

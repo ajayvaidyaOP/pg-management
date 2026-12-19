@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useIsMobile } from '../lib/useIsMobile';
+import { MobileTenants } from '../components/mobile/PropertyViews';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -31,15 +33,16 @@ import {
   Skeleton,
 } from '../components/ui';
 import { dateTime, errorMessage, exportCsv, money, shortDate, today } from '../lib/utils';
+import DocumentsPanel from '../components/DocumentsPanel';
 
 export default function Tenants() {
-  const { property, properties, toast } = useApp();
+  const { property, properties, toast } = useApp(); const mobile=useIsMobile();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [query, setQuery] = useState(params.get('search') || '');
-  const [status, setStatus] = useState('All tenants');
+  const [status, setStatus] = useState(params.get('status') || 'All tenants');
   const [selected, setSelected] = useState<Tenant>();
   const [profile, setProfile] = useState<TenantProfile>();
   const [tab, setTab] = useState('Overview');
@@ -65,10 +68,17 @@ export default function Tenants() {
       .catch((e) => setError(errorMessage(e)))
       .finally(() => setLoading(false));
   }, []);
+  const searchParam = params.get('search');
+  const statusParam = params.get('status');
+  const addParam = params.get('add');
   useEffect(() => {
-    setQuery(params.get('search') || '');
+    setQuery(searchParam || '');
+    setStatus(statusParam || 'All tenants');
     setPage(1);
-  }, [params]);
+  }, [searchParam, statusParam]);
+  useEffect(() => {
+    if (addParam) { edit(); const next=new URLSearchParams(params); next.delete('add'); setParams(next,{replace:true}); }
+  }, [addParam]);
   useEffect(() => {
     const target = params.get('tenant');
     if (target && tenants.length) {
@@ -80,8 +90,11 @@ export default function Tenants() {
     (t) =>
       (!property || String(t.propertyId) === property) &&
       (status === 'All tenants' || t.status === status) &&
-      `${t.name} ${t.email} ${t.phone} ${t.room}`.toLowerCase().includes(query.toLowerCase())
+      `${t.name} ${t.email} ${t.phone} ${t.property} ${t.room}`.toLowerCase().includes(query.toLowerCase())
   );
+  const pageCount = Math.max(1, Math.ceil(filtered.length / 8));
+  const current = Math.min(page, pageCount);
+  useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
   const open = async (t: Tenant) => {
     setSelected(t);
     setProfile(undefined);
@@ -142,7 +155,7 @@ export default function Tenants() {
   };
   return (
     <div className="page-enter">
-      <div className="page-heading">
+      {mobile ? <MobileTenants tenants={filtered} query={query} setQuery={setQuery} status={status} setStatus={setStatus} page={page} setPage={setPage} loading={loading} onAdd={()=>edit()} onOpen={open} /> : <><div className="page-heading">
         <div>
           <div className="eyebrow">PROPERTY OPERATIONS</div>
           <h1>Tenants</h1>
@@ -152,7 +165,11 @@ export default function Tenants() {
           <Button
             variant="secondary"
             onClick={() => {
-              exportCsv('staywise-tenants', filtered);
+              if (!filtered.length) {
+                toast('Nothing to export', 'No tenants match your current filters.', 'info');
+                return;
+              }
+              exportCsv('kirayabook-tenants', filtered);
               toast('Tenants exported');
             }}
           >
@@ -171,6 +188,7 @@ export default function Tenants() {
             <button
               className={s === status ? 'selected' : ''}
               key={s}
+              aria-pressed={s === status}
               onClick={() => {
                 setStatus(s);
                 setPage(1);
@@ -220,7 +238,7 @@ export default function Tenants() {
               </tr>
             </thead>
             <tbody>
-              {filtered.slice((page - 1) * 8, page * 8).map((t, i) => (
+              {filtered.slice((current - 1) * 8, current * 8).map((t, i) => (
                 <tr key={t.id} onClick={() => open(t)}>
                   <td>
                     <div className="table-person">
@@ -262,17 +280,17 @@ export default function Tenants() {
         )}
         <div className="pagination">
           <span>
-            Showing {filtered.length ? Math.min((page - 1) * 8 + 1, filtered.length) : 0}–
-            {Math.min(page * 8, filtered.length)} of {filtered.length} tenants
+            Showing {filtered.length ? Math.min((current - 1) * 8 + 1, filtered.length) : 0}–
+            {Math.min(current * 8, filtered.length)} of {filtered.length} tenants
           </span>
           <div>
-            <button disabled={page === 1} onClick={() => setPage(page - 1)} aria-label="Previous page">
+            <button disabled={current <= 1} onClick={() => setPage(Math.max(1, current - 1))} aria-label="Previous page">
               <ChevronLeft size={15} />
             </button>
-            <button className="selected">{page}</button>
+            <span className="selected pagination-current" aria-current="page" aria-label={`Page ${current}`}>{current}</span>
             <button
-              disabled={page * 8 >= filtered.length}
-              onClick={() => setPage(page + 1)}
+              disabled={current * 8 >= filtered.length}
+              onClick={() => setPage(current + 1)}
               aria-label="Next page"
             >
               <ChevronRight size={15} />
@@ -280,7 +298,7 @@ export default function Tenants() {
           </div>
         </div>
       </div>
-      {form && (
+      </> } {form && (
         <Modal
           title={editing ? 'Edit tenant' : 'Add tenant'}
           description="Add an active resident to an available bed, or update their profile."
@@ -344,7 +362,7 @@ export default function Tenants() {
                       const bedId = e.target.value ? Number(e.target.value) : undefined;
                       const room = rooms.find((r) => r.beds.some((b) => b.id === bedId));
                       const bed = room?.beds.find((b) => b.id === bedId);
-                      setData({ ...data, bedId, room: room?.number, bed: bed?.number });
+                      setData({ ...data, bedId, room: room?.number, bed: bed?.number, rent: bed?.rent ?? room?.rent ?? data.rent });
                     }}
                   >
                     <option value="">
@@ -445,6 +463,7 @@ export default function Tenants() {
                 <Wallet size={15} />
                 Record payment
               </Button>
+              {!['Reserved', 'Cancelled'].includes(selected.status) && <Button onClick={() => { navigate(`/rent-reminders?tenant=${selected.id}&approve=true`); }}><ReceiptText size={15}/>Approve rent</Button>}
               {!['Checked Out', 'Reserved', 'Cancelled'].includes(selected.status) && (
                 <Button variant="secondary" onClick={() => setCheckout(true)}>
                   <LogOut size={15} />
@@ -554,6 +573,8 @@ export default function Tenants() {
                   />
                 )}
               </div>
+            ) : tab === 'Documents' ? (
+              <DocumentsPanel tenantId={selected.id} propertyId={selected.propertyId} compact />
             ) : tab === 'Activity' ? (
               <div className="crm-timeline">
                 {profile.activities.map((a) => (

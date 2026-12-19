@@ -47,6 +47,12 @@ public class SubscriptionInvoice {
   @Column(nullable = false, length = 20)
   private String cycle;
 
+  @Column(nullable = false)
+  private int quantity = 1;
+
+  @Column(nullable = false, length = 20)
+  private String kind = "FULL";
+
   @Column(nullable = false, precision = 14, scale = 2)
   private BigDecimal amount;
 
@@ -104,6 +110,11 @@ public class SubscriptionInvoice {
   public void setCycle(String value) {
     cycle = value;
   }
+
+  public int getQuantity() { return quantity; }
+  public void setQuantity(int value) { quantity = value; }
+  public String getKind() { return kind; }
+  public void setKind(String value) { kind = value; }
 
   public BigDecimal getAmount() {
     return amount;

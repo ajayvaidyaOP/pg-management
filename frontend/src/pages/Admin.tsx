@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowDownToLine,
@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Clock3,
   CreditCard,
+  Copy,
   Edit3,
   Eye,
   Filter,
@@ -29,7 +30,9 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import { adminApi, demoEnabled, getMode } from '../lib/api';
+import { adminApi, auth, demoEnabled, getMode } from '../lib/api';
+import SubscriberForm from '../components/SubscriberForm';
+import { propertyQuote, propertySlots } from '../lib/propertySubscriptions';
 import { useApp } from '../lib/context';
 import {
   cycleLabel,
@@ -46,6 +49,7 @@ import type {
   AdminSubscriber,
   Plan,
   PlanRequest,
+  ProvisionedSubscriber,
   SubscriptionInvoice,
 } from '../lib/crmTypes';
 import {
@@ -65,7 +69,7 @@ import {
   dateTime,
   errorMessage,
   exportCsv,
-  money,
+  billingMoney as money,
   shortDate,
 } from '../lib/utils';
 
@@ -75,6 +79,7 @@ const pageSize = 8;
 const colors = ['#6965e8', '#27ae8b', '#f0a44b', '#5794eb'];
 const blankOverview: AdminOverview = {
   businesses: 0,
+  propertySubscriptions: 0,
   active: 0,
   paidSubscribers: 0,
   activePaid: 0,
@@ -174,7 +179,7 @@ function Metric({
 }
 
 export default function Admin() {
-  const { user, toast } = useApp();
+  const { user, setUser, toast } = useApp();
   const [params, setParams] = useSearchParams();
   const preview = demoEnabled && getMode() === 'demo' && user?.role === 'OWNER';
   const demo = demoEnabled && getMode() === 'demo';
@@ -219,6 +224,23 @@ export default function Admin() {
   const [createBusiness, setCreateBusiness] = useState('');
   const [createPlan, setCreatePlan] = useState('Growth');
   const [createCycle, setCreateCycle] = useState('MONTHLY');
+  const [createAdditional, setCreateAdditional] = useState(0);
+  const [provision, setProvision] = useState(false);
+  const createdBusinesses = useRef<Record<number, AdminBusiness>>({});
+  const [createdCredentials, setCreatedCredentials] = useState<{ subscriber: ProvisionedSubscriber; password: string }>();
+  const [showCredential, setShowCredential] = useState(false);
+  const openProvision = async () => { if (preview) { try { setUser(await auth.demoAdmin()); } catch (e) { toast('Platform demo unavailable', errorMessage(e), 'error'); return; } } setProvision(true); };
+  const provisioned = (subscriber: ProvisionedSubscriber, password: string) => {
+    const business: AdminBusiness = { ...subscriber, id: subscriber.businessId || subscriber.id, createdAt: new Date().toISOString(), paid: false, usage: { properties: 0, beds: 0, staff: 0 } };
+    createdBusinesses.current[business.id] = business;
+    setBusinesses(current => [business, ...current.filter(b => b.id !== business.id)]);
+    setOverview(current => ({ ...current, businesses: current.businesses + 1, propertySubscriptions: (current.propertySubscriptions ?? 0) + propertySlots(subscriber.propertySlots), trials: current.trials + 1, newBusinesses: current.newBusinesses + 1 }));
+    setCreatedCredentials({ subscriber, password }); setShowCredential(false);
+    toast('Subscriber created', 'Share the login email and password securely with the client.');
+    refresh().catch(() => toast('Subscriber created, but the list could not refresh', 'Use Refresh to reload the platform list.', 'info'));
+  };
+  const [manageSlots, setManageSlots] = useState(1);
+  const [ownerPassword, setOwnerPassword] = useState('');
 
   const refresh = async () => {
     const [o, b, r, i, p] = await Promise.all([
@@ -228,12 +250,15 @@ export default function Admin() {
       adminApi.invoices(),
       adminApi.plans(),
     ]);
-    setOverview(o);
-    setBusinesses(b);
+    const merged = [...b]; const missing: AdminBusiness[] = [];
+    for (const [id, created] of Object.entries(createdBusinesses.current)) { if (!merged.some(item => String(item.id) === id)) { merged.unshift(created); missing.push(created); } else delete createdBusinesses.current[Number(id)]; }
+    const stale = o.businesses < merged.length;
+    setOverview(stale ? { ...o, businesses: merged.length, propertySubscriptions: (o.propertySubscriptions ?? 0) + missing.reduce((sum,b) => sum + propertySlots(b.propertySlots),0), trials: o.trials + missing.filter(b => b.status === 'TRIAL').length, newBusinesses: o.newBusinesses + missing.length } : o);
+    setBusinesses(merged);
     setRequests(r);
     setInvoices(i);
     setPlans(p);
-    return b;
+    return merged;
   };
   useEffect(() => {
     if (user?.role !== 'SUPER_ADMIN' && !preview) return;
@@ -314,6 +339,8 @@ export default function Admin() {
     setDetailTab(section);
     setFormPlan(business.plan);
     setFormCycle(business.cycle);
+    setManageSlots(propertySlots(business.propertySlots));
+    setOwnerPassword('');
     setDays(business.cycle === 'ANNUAL' ? 365 : 30);
     setReason('');
     setTrialReason('');
@@ -340,6 +367,7 @@ export default function Admin() {
     setCreateBusiness(business ? String(business.id) : '');
     setCreatePlan(business?.plan || 'Growth');
     setCreateCycle(business?.cycle || 'MONTHLY');
+    setCreateAdditional(0);
     setCreate(true);
   };
   const filtered = useMemo(
@@ -376,7 +404,7 @@ export default function Admin() {
       (invoiceFilter === 'ALL' || i.status === invoiceFilter) &&
       [
         i.id,
-        'SW-' + i.id,
+        'PG-' + i.id,
         i.business,
         i.businessEmail,
         i.reference,
@@ -403,13 +431,15 @@ export default function Admin() {
   const exportData = () => {
     if (tab === 'Invoices')
       exportCsv(
-        'staywise-platform-invoices',
+        'kirayabook-platform-invoices',
         visibleInvoices.map((i) => ({
-          Invoice: 'SW-' + i.id,
+          Invoice: 'PG-' + i.id,
           Business:
             i.business || businesses.find((b) => b.id === i.businessId)?.name,
           Plan: i.plan,
           Cycle: i.cycle,
+          Subscriptions: i.quantity || 1,
+          Kind: i.kind || 'FULL',
           Amount: i.amount,
           Status: i.status,
           Provider: i.provider,
@@ -421,7 +451,7 @@ export default function Admin() {
       );
     else if (tab === 'Plan requests')
       exportCsv(
-        'staywise-platform-requests',
+        'kirayabook-platform-requests',
         visibleRequests.map((r) => ({
           Business: r.business,
           Plan: r.plan,
@@ -430,16 +460,17 @@ export default function Admin() {
           Requested: r.createdAt,
         })),
       );
-    else if (tab === 'Plans') exportCsv('staywise-platform-plans', plans);
+    else if (tab === 'Plans') exportCsv('kirayabook-platform-plans', plans);
     else
       exportCsv(
-        'staywise-subscribers',
+        'kirayabook-subscribers',
         filtered.map((b) => ({
           Business: b.name,
           Email: b.email,
           Owner: b.ownerName,
           Plan: b.plan,
           Cycle: b.cycle,
+          'Property subscriptions': propertySlots(b.propertySlots),
           Status: statusLabel(b.status),
           Paid: (b.paid ?? subscriberPaid(b, invoices)) ? 'Yes' : 'No',
           'Paid invoices': b.paidInvoices || 0,
@@ -450,6 +481,9 @@ export default function Admin() {
           Joined: b.createdAt,
         })),
       );
+    if (tab === 'Invoices' && !visibleInvoices.length) { toast('Nothing to export', 'No invoices match your current view.', 'info'); return; }
+    if (tab === 'Plan requests' && !visibleRequests.length) { toast('Nothing to export', 'No plan requests match your current view.', 'info'); return; }
+    if (tab === 'Subscribers' && !filtered.length) { toast('Nothing to export', 'No subscribers match your current view.', 'info'); return; }
     toast('Export ready', 'Your current view has been downloaded.');
   };
   const businessRow = (b: AdminBusiness, compact = false) => (
@@ -468,13 +502,14 @@ export default function Admin() {
           />
           <span>
             <strong>{b.name}</strong>
+            {b.ownerName && <small>{b.ownerName}</small>}
             <small>{b.email || b.ownerEmail || 'No email'}</small>
           </span>
         </button>
       </td>
       <td>
         <span className="sa-plan">{b.plan}</span>
-        <small className="sa-subtext">{cycleLabel(b.cycle)}</small>
+        <small className="sa-subtext">{cycleLabel(b.cycle)} · {propertySlots(b.propertySlots)} property subscription{propertySlots(b.propertySlots)===1?'':'s'}</small>
       </td>
       <td>
         <Status status={b.status} />
@@ -523,7 +558,7 @@ export default function Admin() {
     <tr key={i.id}>
       <td>
         <button className="sa-invoice-link" onClick={() => openInvoice(i)}>
-          SW-{i.id}
+          PG-{i.id}
         </button>
         <small className="sa-subtext">{shortDate(i.createdAt)}</small>
       </td>
@@ -543,7 +578,7 @@ export default function Admin() {
       </td>
       <td>
         {i.plan}
-        <small className="sa-subtext">{cycleLabel(i.cycle)}</small>
+        <small className="sa-subtext">{cycleLabel(i.cycle)} · {i.quantity||1} subscription{(i.quantity||1)===1?'':'s'}{i.kind==='ADDON'?' add-on':i.kind==='LEGACY'?' · legacy':''}</small>
       </td>
       <td className="amount">{money(i.amount)}</td>
       <td>
@@ -577,7 +612,7 @@ export default function Admin() {
           <button
             className="sa-action"
             onClick={() => openInvoice(i)}
-            aria-label={`View invoice SW-${i.id}`}
+            aria-label={`View invoice PG-${i.id}`}
           >
             <Eye size={15} />
           </button>
@@ -637,7 +672,7 @@ export default function Admin() {
           </h1>
           <p>
             Know who subscribed, track payments and manage access across
-            Staywise.
+            KirayaBook. Open Subscribers to see every registered business and owner.
           </p>
         </div>
         <div className="page-actions">
@@ -655,12 +690,14 @@ export default function Admin() {
             <RefreshCw size={16} />
             Refresh
           </Button>
+          {tab !== 'Subscribers' && <Button variant="secondary" onClick={openProvision}><Plus size={16} />Add subscriber</Button>}
           <Button onClick={exportData}>
             <ArrowDownToLine size={16} />
             Export
           </Button>
         </div>
       </div>
+      {createdCredentials && <section className="sa-credential-banner" aria-label="Subscriber credentials"><div><strong>Subscriber created · {createdCredentials.subscriber.name}</strong><p>Share these credentials securely. The password is shown only here and is not stored as plaintext.</p><div className="sa-credential-values"><span><small>Login email</small><b>{createdCredentials.subscriber.ownerEmail || createdCredentials.subscriber.email}</b></span><span><small>Temporary password</small><input aria-label="Created subscriber password" type={showCredential ? 'text' : 'password'} value={createdCredentials.password} readOnly /></span></div></div><div className="page-actions"><Button variant="secondary" onClick={() => setShowCredential(!showCredential)}>{showCredential ? 'Hide password' : 'Show password'}</Button><Button onClick={async () => { try { await navigator.clipboard.writeText(`Login email: ${createdCredentials.subscriber.ownerEmail || createdCredentials.subscriber.email}\nPassword: ${createdCredentials.password}`); toast('Credentials copied', 'Share them through a secure channel.'); } catch { setShowCredential(true); toast('Copy the credentials manually', undefined, 'info'); } }}><Copy size={15} />Copy credentials</Button><Button variant="ghost" onClick={() => setCreatedCredentials(undefined)}>Dismiss</Button></div></section>}
       {demo && (
         <div className="sa-demo">
           <span className="sa-demo-icon">
@@ -818,7 +855,7 @@ export default function Admin() {
                 <div className="sa-panel-heading">
                   <div>
                     <h2>Subscribers</h2>
-                    <p>Recent businesses and their subscription status.</p>
+                    <p>Registered PG owners and their subscription status.</p>
                   </div>
                   <button
                     className="text-link"
@@ -994,9 +1031,10 @@ export default function Admin() {
                   <span className="sa-count">{businesses.length}</span>
                 </h2>
                 <p>
-                  Search and inspect every business, owner and subscription.
+                  Search and inspect every business, owner and subscription. One subscription covers one property. {overview.propertySubscriptions ?? businesses.reduce((sum,b)=>sum+propertySlots(b.propertySlots),0)} property subscriptions across {businesses.length} businesses.
                 </p>
               </div>
+              <Button onClick={openProvision}><Plus size={15}/>Add subscriber</Button>
               <button
                 className="text-link"
                 onClick={() => {
@@ -1334,8 +1372,8 @@ export default function Admin() {
                     <th>Plan</th>
                     <th>Monthly</th>
                     <th>Annual</th>
-                    <th>Properties</th>
-                    <th>Beds</th>
+                    <th>Properties / subscription</th>
+                    <th>Beds / property</th>
                     <th>Staff</th>
                     <th>Actions</th>
                   </tr>
@@ -1382,7 +1420,7 @@ export default function Admin() {
           </section>
         )}
       </div>
-      {selected && !invoice && !create && (
+      {selected && !invoice && !create && !provision && (
         <Modal
           wide
           title={`Manage ${selected.name}`}
@@ -1467,6 +1505,9 @@ export default function Admin() {
                         <strong>{shortDate(selected.endsAt)}</strong>
                       </div>
                       <div>
+                        <small>Property subscriptions</small><strong>{propertySlots(selected.propertySlots)}</strong>
+                      </div>
+                      <div>
                         <small>Paid invoices</small>
                         <strong>{detail?.business.paidInvoices || 0}</strong>
                       </div>
@@ -1508,14 +1549,12 @@ export default function Admin() {
                             {
                               label: 'Properties',
                               value: detail.business.usage.properties,
-                              limit: plans.find((p) => p.name === selected.plan)
-                                ?.propertyLimit,
+                              limit: propertySlots(selected.propertySlots),
                             },
                             {
-                              label: 'Beds',
+                              label: 'Beds (total)',
                               value: detail.business.usage.beds,
-                              limit: plans.find((p) => p.name === selected.plan)
-                                ?.bedLimit,
+                              limit: (plans.find((p) => p.name === selected.plan)?.bedLimit||0)*propertySlots(selected.propertySlots),
                             },
                             {
                               label: 'Staff',
@@ -1595,7 +1634,7 @@ export default function Admin() {
                                 className="sa-invoice-link"
                                 onClick={() => openInvoice(i)}
                               >
-                                SW-{i.id}
+                                PG-{i.id}
                               </button>
                               <small className="sa-subtext">
                                 {shortDate(i.createdAt)}
@@ -1604,7 +1643,7 @@ export default function Admin() {
                             <td>
                               {i.plan}
                               <small className="sa-subtext">
-                                {cycleLabel(i.cycle)}
+                                {cycleLabel(i.cycle)} · {i.quantity||1} subscription{(i.quantity||1)===1?'':'s'}{i.kind==='ADDON'?' add-on':i.kind==='LEGACY'?' · legacy':''}
                               </small>
                             </td>
                             <td className="amount">{money(i.amount)}</td>
@@ -1693,6 +1732,7 @@ export default function Admin() {
             )}
             {detailTab === 'Manage' && (
               <>
+                <form className="sa-manage-section" onSubmit={e=>{e.preventDefault();run(async()=>{if(preview)setUser(await auth.demoAdmin());return adminApi.resetOwnerPassword(selected.id,ownerPassword);},'Owner password reset',()=>setOwnerPassword(''));}}><h3 className="sa-form-title">Reset owner password</h3><Field label="New owner password" required hint="Share the new password securely. It is never displayed in activity or stored as plaintext."><Input type="password" minLength={8} maxLength={128} required value={ownerPassword} onChange={e=>setOwnerPassword(e.target.value)}/></Field><Button type="submit" variant="secondary" loading={busy}>Reset owner password</Button></form>
                 <div className="sa-inline-note">
                   <Info size={17} />
                   <span>
@@ -1712,6 +1752,7 @@ export default function Admin() {
                           formCycle,
                           days,
                           reason,
+                          manageSlots,
                         ),
                       'Access granted',
                     );
@@ -1741,6 +1782,7 @@ export default function Admin() {
                         <option value="ANNUAL">Annual</option>
                       </Select>
                     </Field>
+                    <Field label="Property subscriptions" hint="1 = 1 active property; changing this grants access explicitly."><Input type="number" min="1" required value={manageSlots} onChange={e=>setManageSlots(Number(e.target.value))}/></Field>
                     <Field label="Access days">
                       <Input
                         type="number"
@@ -1895,8 +1937,8 @@ export default function Admin() {
         <Modal
           title={
             invoiceMode === 'paid'
-              ? `Mark SW-${invoice.id} paid`
-              : `Invoice SW-${invoice.id}`
+              ? `Mark PG-${invoice.id} paid`
+              : `Invoice PG-${invoice.id}`
           }
           description={
             invoiceMode === 'paid'
@@ -1925,6 +1967,7 @@ export default function Admin() {
                   {invoice.plan} · {cycleLabel(invoice.cycle)}
                 </strong>
               </div>
+              <div><small>Property subscriptions</small><strong>{invoice.quantity||1}{invoice.kind==='ADDON'?' add-on':invoice.kind==='LEGACY'?' · legacy':''}</strong></div>
               <div>
                 <small>Provider</small>
                 <strong>{invoice.provider}</strong>
@@ -1940,6 +1983,7 @@ export default function Admin() {
                 <strong>{shortDate(invoice.paidAt)}</strong>
               </div>
             </div>
+            {invoice.kind==='LEGACY'&&<div className="sa-inline-note"><Info size={17}/><span>Historical invoice from before per-property billing. Pending legacy invoices for multi-property businesses must be replaced with a new quantity-based invoice.</span></div>}
             {invoiceMode === 'view' ? (
               <>
                 <div className="sa-invoice-data">
@@ -2028,6 +2072,7 @@ export default function Admin() {
                     Number(createBusiness),
                     createPlan,
                     createCycle,
+                    createAdditional,
                   ),
                 'Invoice created',
                 () => setCreate(false),
@@ -2071,16 +2116,13 @@ export default function Admin() {
                   <option value="ANNUAL">Annual</option>
                 </Select>
               </Field>
+              <Field label="Additional property subscriptions" hint="0 = full invoice for current subscriptions; positive = add-on. Paid active add-ons are prorated."><Input type="number" min="0" max="2147483647" value={createAdditional} onChange={e=>setCreateAdditional(Number(e.target.value))}/></Field>
               <div className="sa-inline-note">
                 <IndianRupee size={17} />
                 <span>
                   Amount:{' '}
                   {money(
-                    createCycle === 'ANNUAL'
-                      ? plans.find((p) => p.name === createPlan)?.annualPrice ||
-                          0
-                      : plans.find((p) => p.name === createPlan)
-                          ?.monthlyPrice || 0,
+                    (()=>{const b=businesses.find(x=>String(x.id)===createBusiness);const p=plans.find(x=>x.name===createPlan);if(!b||!p)return 0;return propertyQuote({plan:b.plan,cycle:b.cycle,status:b.status,billingMode:b.billingMode,endsAt:b.endsAt,propertySlots:b.propertySlots},createCycle==='ANNUAL'?p.annualPrice:p.monthlyPrice,createPlan,createCycle,Number.isInteger(createAdditional)&&createAdditional>=0&&createAdditional<=2147483647-propertySlots(b.propertySlots)?createAdditional:0).amount;})(),
                   )}
                 </span>
               </div>
@@ -2101,6 +2143,7 @@ export default function Admin() {
         </Modal>
       )}
 
+      {provision&&<SubscriberForm plans={plans} onClose={()=>setProvision(false)} onSaved={provisioned}/>}
       {plan && (
         <Modal
           title={`Edit ${plan.name} plan`}
@@ -2147,20 +2190,7 @@ export default function Admin() {
                     }
                   />
                 </Field>
-                <Field label="Property limit">
-                  <Input
-                    type="number"
-                    min="1"
-                    required
-                    value={planForm.propertyLimit ?? 1}
-                    onChange={(e) =>
-                      setPlanForm({
-                        ...planForm,
-                        propertyLimit: Number(e.target.value),
-                      })
-                    }
-                  />
-                </Field>
+                <Field label="Property limit" hint="Fixed: each subscription covers exactly one property."><Input type="number" value={1} readOnly disabled/></Field>
                 <Field label="Bed limit">
                   <Input
                     type="number"

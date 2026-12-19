@@ -10,6 +10,8 @@ import java.util.Map;
 public class AuthController { private final AuthService service;public AuthController(AuthService service){this.service=service;}
  @GetMapping("/csrf") public Map<String,String> csrf(CsrfToken token){return Map.of("token",token.getToken());}
  @GetMapping("/me") public Map<String,Object> me(){return service.me();}
+ @GetMapping("/profile") public Map<String,Object> profile(){return service.profile();}
+ @PutMapping("/profile") public Map<String,Object> profile(@RequestBody Map<String,Object> data){return service.profile(data);}
  @PostMapping("/login") public Map<String,Object> login(@Valid @RequestBody LoginRequest request,HttpServletRequest http){return service.login(request,http);}
  @PostMapping("/register") public Map<String,Object> register(@Valid @RequestBody RegisterRequest request,HttpServletRequest http){return service.register(request,http);}
  @PostMapping("/demo") public Map<String,Object> demo(HttpServletRequest http){return service.demo(http);}

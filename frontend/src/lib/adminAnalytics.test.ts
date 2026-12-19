@@ -23,7 +23,7 @@ const plan = (
   name,
   monthlyPrice,
   annualPrice,
-  propertyLimit: 5,
+  propertyLimit: 1,
   bedLimit: 100,
   staffLimit: 10,
 });
@@ -134,6 +134,16 @@ describe('platform subscriber analytics', () => {
     expect(m.paidSubscribers).toBe(0);
     expect(m.activePaid).toBe(0);
     expect(m.mrr).toBe(0);
+  });
+  it('uses the aggregate amount for new multi-property paid subscriptions without inflating legacy amounts', () => {
+    const b=business(1,'ACTIVE',{propertySlots:4,amount:9996,billingMode:'PAID'});
+    const legacy=business(2,'ACTIVE',{propertySlots:8,amount:47990,plan:'Business',cycle:'ANNUAL',billingMode:'PAID'});
+    const invoices=[invoice(1,1,'PAID',9996),{...invoice(2,2,'PAID',47990),plan:'Business',cycle:'ANNUAL',quantity:1,kind:'LEGACY'}];
+    expect(subscriberMrr(b,plans)).toBe(9996);
+    expect(subscriberMrr(business(3,'ACTIVE',{propertySlots:4}),plans)).toBe(9996);
+    expect(subscriberMrr(legacy,[...plans,plan('Business',4999,47990)])).toBe(3999.17);
+    expect(subscriberMrr(business(4,'ACTIVE',{propertySlots:4}),plans,[{...invoice(4,4,'PAID',2499),kind:'LEGACY'}])).toBe(2499);
+    expect(adminMetrics([b,legacy],invoices,[],[...plans,plan('Business',4999,47990)],now).mrr).toBe(13995.17);
   });
   it('filters by owner, payment evidence, status, plan and cycle', () => {
     const b = business(1, 'TRIAL', {
